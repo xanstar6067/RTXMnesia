@@ -31,6 +31,13 @@ namespace RTXMnesia.Hpl
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException) { return false; }
         }
 
+        public static void Invalidate(string path)
+        {
+            try { File.Delete(path); }
+            // First launch: the ShaderCache directory has never been created. This is not an I/O failure.
+            catch (DirectoryNotFoundException) { }
+        }
+
         public static void Save(string path, string fingerprint)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));

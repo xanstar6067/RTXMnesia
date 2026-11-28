@@ -48,14 +48,11 @@ namespace RTXMnesia.Ui
             }
             var screen = map.gameObject.AddComponent<HplShaderWarmupScreen>();
             // Also invalidate a previous successful receipt before a forced retry of the same fingerprint.
-            try { File.Delete(path); }
+            try { HplShaderWarmupCache.Invalidate(path); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             { Debug.LogWarning("[ShaderWarmup] Cannot invalidate previous receipt: " + e.Message); }
             screen.Build(map);
-            var collection = Instantiate(manifest.collection);
-            collection.graphicsDeviceType = SystemInfo.graphicsDeviceType;
-            collection.runtimePlatform = Application.platform;
-            collection.qualityLevelName = QualitySettings.names[QualitySettings.GetQualityLevel()];
+            var collection = manifest.CollectionForCurrentDevice();
             float previousTimeScale = Time.timeScale;
             Time.timeScale = 0;
             Active = true;
@@ -104,7 +101,7 @@ namespace RTXMnesia.Ui
                 job.Complete();
                 Active = false;
                 Time.timeScale = previousTimeScale;
-                Destroy(collection);
+                // The collection belongs to the loaded Resources asset, not to this screen.
                 if (screen != null) { Destroy(screen.Canvas.gameObject); Destroy(screen); }
             }
         }

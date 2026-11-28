@@ -38,7 +38,10 @@ namespace RTXMnesia.EditorDev
                 s_checks = 0;
                 Directory.CreateDirectory(Folder);
                 string file = Path.GetFullPath(Folder + "/test-receipt.json");
-                File.Delete(file);
+                HplShaderWarmupCache.Invalidate(file);
+                string missing = Path.Combine(Path.GetFullPath(Folder), Guid.NewGuid().ToString("N"), "receipt.json");
+                HplShaderWarmupCache.Invalidate(missing);
+                Check(!File.Exists(missing), "invalidating a first-start receipt with no parent directory is harmless");
                 string Key(string revision = "r1", string driver = "d1", string device = "gpu1", string api = "dx12", string engine = "u1") =>
                     HplShaderWarmupCache.Fingerprint(revision, driver, device, api, engine);
                 string key = Key();
@@ -55,7 +58,8 @@ namespace RTXMnesia.EditorDev
                 HplShaderWarmupCache.Save(file, key);
                 HplShaderWarmupCache.Save(file, Key(driver: "d2"));
                 Check(HplShaderWarmupCache.Matches(file, Key(driver: "d2")) && !HplShaderWarmupCache.Matches(file, key), "atomic replacement retains only the completed environment");
-                File.Delete(file);
+                HplShaderWarmupCache.Invalidate(file);
+                Check(!HplShaderWarmupCache.Matches(file, Key(driver: "d2")), "a forced retry removes the previous successful receipt");
                 File.WriteAllText(file + ".tmp", "incomplete");
                 Check(!HplShaderWarmupCache.Matches(file, key), "interrupted write is not a successful receipt");
                 File.Delete(file + ".tmp");
@@ -95,6 +99,17 @@ namespace RTXMnesia.EditorDev
                 manifest.collection.GetGraphicsStatesForVariant(variant, states);
                 s_collection.AddGraphicsStateForVariant(variant, states[0]);
             }
+            // Exercise the same collection acquisition as the player; never clone a native GraphicsStateCollection.
+            var runtimeManifest = ScriptableObject.CreateInstance<HplShaderWarmupManifest>();
+            try
+            {
+                runtimeManifest.collection = s_collection;
+                Check(ReferenceEquals(runtimeManifest.CollectionForCurrentDevice(), s_collection), "runtime reuses the loaded native collection without Instantiate");
+                Check(s_collection.runtimePlatform == Application.platform && s_collection.graphicsDeviceType == SystemInfo.graphicsDeviceType &&
+                      s_collection.qualityLevelName == QualitySettings.names[QualitySettings.GetQualityLevel()], "runtime configures the collection for the current device");
+            }
+            finally { Object.DestroyImmediate(runtimeManifest); }
+            Check(s_collection != null, "the manifest does not destroy the referenced native collection");
             s_started = EditorApplication.timeSinceStartup;
             s_job = s_collection.WarmUpProgressively(1);
             JobHandle.ScheduleBatchedJobs();
