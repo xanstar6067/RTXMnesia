@@ -109,6 +109,8 @@ namespace RTXMnesia.EditorDev
                     map.runScript = !ImportMenu.HasArg("-noScript");
                     map.logDebugMessages = true;
                     map.disableEnemyAI = ImportMenu.HasArg("-noEnemyAI");
+                    // -noJointZero: activation without the joint-zero pose (before / after checks of HplPhysicsWorld.SetGameObjectActive).
+                    RTXMnesia.Dynamics.HplPhysicsWorld.JointZeroOnActivate = !ImportMenu.HasArg("-noJointZero");
                     map.Build();
                     map.Begin();
                     log.Info($"Map {map.mapFile}: script {map.Script?.GetType().Name ?? "none"}, {map.Entities.Count} script entities, " +
@@ -409,7 +411,8 @@ namespace RTXMnesia.EditorDev
                                          $"mass {b.Mass:0.##} awake {b.Enabled}");
                             foreach (var j in prop.Joints)
                                 log.Info($"t={time,6:0.00}   joint {j.Name} {j.Type}: angle {j.GetAngle() * Mathf.Rad2Deg:0.0}° dist {j.GetDistance():0.000} " +
-                                         $"limits {j.MinAngle * Mathf.Rad2Deg:0.#}..{j.MaxAngle * Mathf.Rad2Deg:0.#}°");
+                                         $"limits {j.MinAngle * Mathf.Rad2Deg:0.#}..{j.MaxAngle * Mathf.Rad2Deg:0.#}°" +
+                                         (j.Joint is HingeJoint hj && hj.gameObject.activeInHierarchy ? $" PhysX angle {hj.angle:0.0}°" : ""));
                             continue;
                         }
                         case "active":

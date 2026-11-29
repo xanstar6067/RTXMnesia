@@ -45,6 +45,8 @@ namespace RTXMnesia.Dynamics
         // Frames at setup, in each body's local space (or world for no parent).
         readonly Vector3 _pivotParent, _pinParent, _rightParent;
         readonly Vector3 _pivotChild, _rightChild;
+        // World poses of the bodies at setup: HPL2 angle / distance 0 (the pose the frames above are taken in).
+        readonly (Vector3 position, Quaternion rotation) _childCreatePose, _parentCreatePose;
         float _previousValue;
         int _limitStepCount;
         bool _hasCollided;
@@ -76,6 +78,8 @@ namespace RTXMnesia.Dynamics
             _rightParent = parent != null ? Inverse(parent).MultiplyVector(right) : right;
             _pivotChild = Inverse(child).MultiplyPoint3x4(pivot);
             _rightChild = Inverse(child).MultiplyVector(right);
+            _childCreatePose = (child.Position, child.Rotation);
+            if (parent != null) _parentCreatePose = (parent.Position, parent.Rotation);
 
             child.Joints.Add(this);
             parent?.Joints.Add(this);
@@ -144,6 +148,13 @@ namespace RTXMnesia.Dynamics
         }
 
         // ------------------------------------------------------------------ PhysX joint
+
+        /// <summary>The joint's PhysX joint is created when its GameObject turns active (and not yet).</summary>
+        internal bool PendingCreation => Joint != null && !Joint.gameObject.activeInHierarchy;
+
+        /// <summary>The setup pose of a body of this joint (the pose of HPL2 angle 0).</summary>
+        internal (Vector3 position, Quaternion rotation) CreatePose(HplPhysicsBody body) =>
+            body == Child ? _childCreatePose : _parentCreatePose;
 
         void CreateJoint()
         {

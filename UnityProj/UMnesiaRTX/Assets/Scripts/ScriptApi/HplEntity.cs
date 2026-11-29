@@ -347,7 +347,8 @@ namespace RTXMnesia.ScriptApi
         /// <summary>Bodies, mesh, lights, billboards, particles and sounds of the entity follow its active state.</summary>
         protected virtual void OnSetActive(bool active)
         {
-            GameObject.SetActive(active);
+            // Jointed bodies: PhysX takes the pose at activation as joint zero; the helper keeps it at HPL2's zero.
+            Dynamics.HplPhysicsWorld.SetGameObjectActive(GameObject, PhysicsBodiesOf(), active);
             // iLuxProp::OnSetActive: its own sound entities play / stop.
             if (Map == null || Map.sound == null) return;
             foreach (var sound in Map.SoundEntitiesUnder(GameObject.transform))
@@ -356,6 +357,11 @@ namespace RTXMnesia.ScriptApi
                 if (active) sound.Play(false);
                 else sound.Stop(false);
             }
+        }
+
+        IEnumerable<Dynamics.HplPhysicsBody> PhysicsBodiesOf()
+        {
+            foreach (var body in Bodies) if (body.Physics != null) yield return body.Physics;
         }
 
         /// <summary>iLuxEntity::UpdateLogic (only for active entities).</summary>

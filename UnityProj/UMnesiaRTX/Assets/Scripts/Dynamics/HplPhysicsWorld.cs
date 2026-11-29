@@ -73,6 +73,57 @@ namespace RTXMnesia.Dynamics
             return created;
         }
 
+        /// <summary>Dev check only (PhysicsTests): false switches the joint-zero pose of <see cref="SetGameObjectActive"/> off.</summary>
+        public static bool JointZeroOnActivate = true;
+
+        /// <summary>
+        /// GameObject.SetActive for an entity with jointed bodies. PhysX creates a joint when its GameObject turns
+        /// active and takes the bodies' relative pose at that moment as angle 0 (HingeJoint.angle, the limits), while
+        /// HPL2 / <see cref="HplJoint.GetAngle"/> measure from the pose at setup. A door opened while its entity was
+        /// off (cLuxProp_SwingDoor::SetupDoorPhysics with OpenAmount, 03_archives mansion_8) or switched off and on
+        /// while open had its limits shifted by the open angle and could not be closed. So the bodies of the joints
+        /// that are created now are put in their setup pose for the activation and back in their pose right after.
+        /// </summary>
+        public static void SetGameObjectActive(GameObject gameObject, IEnumerable<HplPhysicsBody> bodies, bool active)
+        {
+            if (!active || gameObject.activeSelf || !JointZeroOnActivate)
+            {
+                gameObject.SetActive(active);
+                return;
+            }
+            var poses = new Dictionary<HplPhysicsBody, (Vector3 position, Quaternion rotation)>();
+            var setup = new Dictionary<HplPhysicsBody, (Vector3 position, Quaternion rotation)>();
+            void Add(HplJoint joint, HplPhysicsBody body)
+            {
+                // A body already in the physics scene stays (a parent outside the entity): the other one is put in
+                // the setup pose relative to it.
+                if (body == null || poses.ContainsKey(body) || body.Data.gameObject.activeInHierarchy) return;
+                poses[body] = (body.Position, body.Rotation);
+                var pose = joint.CreatePose(body);
+                var other = body == joint.Child ? joint.Parent : null;
+                if (other != null && other.Data.gameObject.activeInHierarchy)
+                {
+                    var otherSetup = joint.CreatePose(other);
+                    Matrix4x4 m = Matrix4x4.TRS(other.Position, other.Rotation, Vector3.one)
+                                  * Matrix4x4.TRS(otherSetup.position, otherSetup.rotation, Vector3.one).inverse
+                                  * Matrix4x4.TRS(pose.position, pose.rotation, Vector3.one);
+                    pose = (m.GetPosition(), m.rotation);
+                }
+                setup[body] = pose;
+            }
+            if (bodies != null)
+                foreach (var body in bodies)
+                    foreach (var joint in body.Joints)
+                    {
+                        if (!joint.PendingCreation || !joint.Joint.transform.IsChildOf(gameObject.transform)) continue;
+                        Add(joint, joint.Child);
+                        Add(joint, joint.Parent);
+                    }
+            foreach (var (body, pose) in setup) body.Data.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            gameObject.SetActive(true);
+            foreach (var (body, pose) in poses) body.SetPose(pose.position, pose.rotation);
+        }
+
         public HplPhysicsBody BodyOf(Rigidbody rb) => rb != null && _byRigidbody.TryGetValue(rb, out var b) ? b : null;
 
         public HplPhysicsBody BodyOf(Collider c) => c != null ? BodyOf(c.attachedRigidbody) : null;

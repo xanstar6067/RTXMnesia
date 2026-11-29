@@ -23,6 +23,11 @@ namespace RTXMnesia.EditorDev
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 Hinge(log);
                 Slider(log);
+                // Before / after the joint-zero pose on activation.
+                HplPhysicsWorld.JointZeroOnActivate = false;
+                InactiveHinge(log, "[no zero pose] ");
+                HplPhysicsWorld.JointZeroOnActivate = true;
+                InactiveHinge(log, "");
             }
             finally
             {
@@ -101,6 +106,63 @@ namespace RTXMnesia.EditorDev
             joint.SetMaxAngle(120f * Mathf.Deg2Rad);
             Run(world, 180, () => pb.AddTorque(pin * 20f));
             log.Info($"Hinge soft limit 120°, torque +pin 3 s: angle {joint.GetAngle() * Mathf.Rad2Deg:0.0}° (expected ~120)");
+            Object.DestroyImmediate(entity);
+        }
+
+        /// <summary>
+        /// PhysX takes the relative pose of the bodies when the joint is created (on activation) as angle 0: a door
+        /// opened while its entity is off (OpenAmount, 03_archives mansion_8) or switched off and on while open must
+        /// still have HingeJoint.angle == GetAngle() and close to 0.
+        /// </summary>
+        static void InactiveHinge(ImportLog log, string tag)
+        {
+            var (entity, body) = Entity("InactiveDoor", new Vector3(10f, 1f, 0f), new Vector3(1f, 2f, 0.1f));
+            var jointGo = new GameObject("Joint");
+            jointGo.transform.SetParent(entity.transform, false);
+            var data = jointGo.AddComponent<AmnesiaJoint>();
+            data.type = HplJointType.Hinge;
+            data.jointName = "InactiveDoor_Hinge";
+            data.childBody = body;
+            data.pivot = new Vector3(-0.5f, 0f, 0f);
+            data.pinDir = Vector3.up;
+            data.minAngle = 0f;
+            data.maxAngle = 90f * Mathf.Deg2Rad;
+            entity.SetActive(false);
+
+            var world = new HplPhysicsWorld();
+            var bodies = world.AddEntity(entity.transform, null, false);
+            var joint = world.Joints[0];
+            var pb = joint.Child;
+            var hinge = (HingeJoint)joint.Joint;
+            Vector3 pin = joint.PinDir;
+
+            void Open(float amount)
+            {
+                Quaternion rotation = Quaternion.AngleAxis(joint.MaxAngle * amount * Mathf.Rad2Deg, joint.PinDir);
+                Vector3 pivot = joint.PivotPoint;
+                pb.SetPose(pivot + rotation * (pb.Position - pivot), rotation * pb.Rotation);
+            }
+
+            void Check(string label)
+            {
+                float before = joint.GetAngle() * Mathf.Rad2Deg;
+                log.Info($"{tag}{label}: after activation HPL2 angle {before:0.0}°, HingeJoint.angle {hinge.angle:0.0}° " +
+                         $"({(Mathf.Abs(before - hinge.angle) < 0.5f ? "same zero" : "ZERO SHIFTED")})");
+                Run(world, 180, () => pb.AddTorque(-pin * 20f));
+                log.Info($"{tag}{label}: torque -pin 3 s: angle {joint.GetAngle() * Mathf.Rad2Deg:0.0}° (expected ~0, min limit)");
+                Run(world, 120, () => pb.AddTorque(pin * 20f));
+                log.Info($"{tag}{label}: torque +pin 2 s: angle {joint.GetAngle() * Mathf.Rad2Deg:0.0}° (expected ~90, max limit)");
+            }
+
+            // Opened while off (SetupDoorPhysics on an inactive entity), then switched on.
+            Open(0.8f);
+            HplPhysicsWorld.SetGameObjectActive(entity, bodies, true);
+            Check("Hinge opened while inactive (72°)");
+
+            // Switched off and on while open.
+            HplPhysicsWorld.SetGameObjectActive(entity, bodies, false);
+            HplPhysicsWorld.SetGameObjectActive(entity, bodies, true);
+            Check("Hinge switched off / on at 90°");
             Object.DestroyImmediate(entity);
         }
 
