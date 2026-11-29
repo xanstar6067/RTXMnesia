@@ -76,6 +76,19 @@ namespace RTXMnesia.Dev
             if (string.CompareOrdinal(map, "15_prison_north") >= 0 && map != "15_prison_south" && string.CompareOrdinal(map, "27_") < 0) Hammer(s);
             if (string.CompareOrdinal(map, "16_") >= 0 && string.CompareOrdinal(map, "25_") < 0) Jar(s);
 
+            // The start the real door leads to, where it is not PlayerStartArea_1: in the hubs that one is a side door
+            // (02_entrance_hall: a dead end behind the organic growth on the first visit).
+            s.StartArea = (map, variant) switch
+            {
+                ("02_entrance_hall", "Первый вход") => "PlayerStartArea_4",     // from 01_old_archives
+                ("02_entrance_hall", "Ключ из архивов") => "PlayerStartArea_3", // from 03_archives
+                ("02_entrance_hall", "Кислота из лаборатории") => "PlayerStartArea_5", // from 04_wine_cellar_lab
+                ("09_back_hall", "Ключ из комнаты Даниэля") => "PlayerStartArea_2",    // from 10_daniels_room
+                ("16_cistern_entrance", "После пульта и цистерны") => "PlayerStartArea_4", // from 18_cistern
+                ("21_torture_nave", "С осколками и ингредиентами") => "PlayerStartArea_2", // from 22_torture_chancel
+                _ => "",
+            };
+
             switch (map)
             {
                 case "02_entrance_hall":

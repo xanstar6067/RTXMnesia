@@ -81,6 +81,10 @@ namespace RTXMnesia.EditorDev
                     Check(stage.Items.Select(i => i.Name).Distinct().Count() == stage.Items.Count, "Duplicate items: " + stage.Label);
                     string source = Path.Combine(AmnesiaPaths.SourceRoot, stage.ScenePath.Substring("Assets/AmnesiaImported/Levels/".Length).Replace(".unity", ".map"));
                     var localItems = File.Exists(source) ? XDocument.Load(source).Descendants("Entity").Select(e => (string)e.Attribute("Name")).ToHashSet() : new System.Collections.Generic.HashSet<string>();
+                    if (stage.StartArea != "")
+                        Check(File.Exists(source) && XDocument.Load(source).Descendants("Area").Any(a =>
+                                  (string)a.Attribute("AreaType") == "PlayerStart" && (string)a.Attribute("Name") == stage.StartArea),
+                              "Start area missing: " + stage.MapName + " / " + stage.StartArea);
                     foreach (var item in stage.Items)
                     {
                         Check(item.File == "stone_hammer_chipper.ent" || bank.Item(item.File) != null, "Item definition missing: " + item.File);
@@ -94,6 +98,19 @@ namespace RTXMnesia.EditorDev
                 Check(Stage("15_prison_north").Items.Any(i => i.Name == "stone_hammer_chipper"), "North prison needs hammer from south");
                 Check(Stage("04_wine_cellar_lab", "С реагентами из винного погреба").Items.Count == 4, "Lab return needs chemicals, not its local jar");
                 Check(Stage("27_torture_chancel_redux").Items.Count(i => i.Name.StartsWith("OrbPiece_")) == 6, "Final chancel requires all six external pieces");
+
+                Check(Stage("02_entrance_hall").StartArea == "PlayerStartArea_4", "02 first entry is the door from the old archives");
+                var hall = Stage("02_entrance_hall");
+                HplGame.Reset();
+                HplDebugSession.Start(hall, false);
+                EditorSceneManager.OpenScene(hall.ScenePath);
+                var visitor = UnityEngine.Object.FindAnyObjectByType<AmnesiaPlayer>();
+                var hallMap = UnityEngine.Object.FindAnyObjectByType<HplMap>();
+                Invoke(visitor, "Awake"); hallMap.Build(); Invoke(visitor, "Start");
+                visitor.readDevices = false;
+                hallMap.Begin();
+                var door = hallMap.GetPlayerStart("PlayerStartArea_4").transform.position;
+                Check(Vector3.Distance(visitor.Body.FeetPosition, door) < 1f, "Player did not start at the door from the old archives");
 
                 // Real map, player, enemy, pause and inventory; scripts run their normal first-entry path.
                 var entry = Stage("19_morgue");
@@ -177,6 +194,16 @@ namespace RTXMnesia.EditorDev
                 Debug.Log($"[DebugPanelCheck] {category}: {points.Count(p => p.Category == category)}");
             foreach (var category in new[] { "Записки", "Предметы", "Двери", "Механизмы", "Мебель", "Входы" })
                 check(points.Any(p => p.Category == category), "No points: " + category);
+            foreach (var group in HplDebugWorld.Groups)
+            {
+                var members = points.Where(p => p.Group == group).ToList();
+                check(members.Count > 0, "Empty group: " + group);
+                Debug.Log($"[DebugPanelCheck] short list {group}: " + string.Join(" | ", members.Select(p => p.Label)));
+            }
+            check(points.Single(p => p.Name == "key_study_1").Group == "Предметы" && points.Single(p => p.Name == "tinderbox_1").Group == null &&
+                  points.Single(p => p.Name == "mansion_1").Group == "Двери", "Short list content");
+            check(points.Any(p => p.Group == "Столы" && p.Label.Contains(points.Single(i => i.Name == "key_study_1").Title)),
+                  "No table with the key on it");
             int failed = 0, hidden = 0, tried = 0;
             foreach (var point in points.Where(p => p.Category is "Записки" or "Предметы" or "Двери" or "Механизмы" or "Мебель"))
             {

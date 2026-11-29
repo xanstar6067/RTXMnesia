@@ -19,9 +19,14 @@ namespace RTXMnesia.Dev
         public static readonly string[] Categories =
             { "Все", "Записки", "Предметы", "Двери", "Механизмы", "Мебель", "Враги", "Входы", "Прочее" };
 
+        /// <summary>Groups of the short list, in the order shown.</summary>
+        public static readonly string[] Groups = { "Записки и дневники", "Предметы", "Двери", "Механизмы", "Столы" };
+
         public sealed class Point
         {
             public string Category, Title, Name;
+            /// <summary>The group of the short list (null: only among all objects) and the text shown there.</summary>
+            public string Group, Label;
             public HplEntity Entity;
             public AmnesiaArea Start;
             public Transform Static;
@@ -243,14 +248,28 @@ namespace RTXMnesia.Dev
                         point.Category = note ? "Записки" : "Предметы";
                         var known = _items.Find(i => i.Name == item.Name);
                         point.Title = known != null ? ItemTitle(known) : "Предмет";
+                        // Supplies (tinderboxes, oil, potions, coins) are not points anyone looks for.
+                        if (note) point.Group = Groups[0];
+                        else if (item.ItemType is "Puzzle" or "Lantern" or "HandObject") point.Group = Groups[1];
+                        point.Label = point.Title;
                         break;
                     case PropSwingDoor door:
                         point.Category = "Двери";
                         point.Title = door.IsBroken ? "Дверь, выломана" : door.Locked ? "Дверь, заперта" : "Дверь";
+                        // Of the many doors only those the level does something with.
+                        if (door.Locked || door.InteractCallback != "" || door.CallbackFunc != "")
+                        {
+                            point.Group = Groups[2];
+                            point.Label = point.Title + " (" + door.Name + ")";
+                        }
                         break;
                     case PropLevelDoor level:
                         point.Category = "Двери";
-                        point.Title = "Переход в " + HplMapChange.FileToMapName(level.MapFile) + (level.Locked ? ", заперт" : "");
+                        string target = HplMapChange.FileToMapName(level.MapFile);
+                        point.Title = "Переход в " + target + (level.Locked ? ", заперт" : "");
+                        string place = Translate("Levels", level.TextEntry, "");
+                        point.Group = Groups[2];
+                        point.Label = "Выход: " + (place != "" ? place + " (" + target + ")" : target) + (level.Locked ? ", заперт" : "");
                         break;
                     case PropLever: point.Category = "Механизмы"; point.Title = "Рычаг"; break;
                     case PropWheel: point.Category = "Механизмы"; point.Title = "Колесо"; break;
@@ -268,6 +287,13 @@ namespace RTXMnesia.Dev
                         break;
                     default: point.Title = "Объект"; break;
                 }
+                if (point.Category == "Механизмы")
+                {
+                    point.Group = Groups[3];
+                    point.Label = point.Title + " (" + point.Name + ")";
+                }
+                // Switched off objects are not there for the player: only among all objects.
+                if (!entity.Active) point.Group = null;
                 list.Add(point);
             }
             var statics = _map.transform.Find("StaticObjects");
@@ -281,9 +307,36 @@ namespace RTXMnesia.Dev
                 list.Add(new Point { Category = "Входы", Title = "Точка входа", Name = area.name, Start = area });
 
             Vector3 from = _map.player != null ? _map.player.Body.FeetPosition : Vector3.zero;
-            foreach (var point in list) point.Distance = Vector3.Distance(from, Bounds(point).center);
+            var bounds = new Dictionary<Point, Bounds>();
+            foreach (var point in list)
+            {
+                bounds[point] = Bounds(point);
+                point.Distance = Vector3.Distance(from, bounds[point].center);
+            }
+            foreach (var table in list)
+                if (table.Title is "Стол" or "Верстак" && (table.Entity == null || table.Entity.Active))
+                {
+                    table.Group = Groups[4];
+                    table.Label = table.Title + LyingOn(bounds[table], list, bounds);
+                }
             list.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             return list;
+        }
+
+        /// <summary>": что на нём" for a table: the notes and items over its top.</summary>
+        static string LyingOn(Bounds table, List<Point> points, Dictionary<Point, Bounds> bounds)
+        {
+            var names = new List<string>();
+            foreach (var point in points)
+            {
+                if (point.Entity is not PropItem || !point.Entity.Active) continue;
+                Vector3 at = bounds[point].center;
+                if (at.x < table.min.x || at.x > table.max.x || at.z < table.min.z || at.z > table.max.z) continue;
+                // From the drawers up to a little over the top.
+                if (at.y < table.min.y + 0.2f || at.y > table.max.y + 0.4f || names.Contains(point.Title)) continue;
+                names.Add(point.Title);
+            }
+            return names.Count > 0 ? ": " + string.Join(", ", names) : "";
         }
 
         public static Bounds Bounds(Point point)

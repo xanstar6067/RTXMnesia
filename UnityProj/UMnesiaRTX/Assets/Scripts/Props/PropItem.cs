@@ -119,6 +119,8 @@ namespace RTXMnesia.Props
         public string LockedSound = "";
         bool _showStats = true;
         public string MapFile => _mapFile;
+        /// <summary>The entry of the target's name in the "Levels" language category.</summary>
+        public string TextEntry => _textEntry;
 
         public PropLevelDoor(AmnesiaEntity entity) : base(entity, HplEntityType.Prop) { }
 

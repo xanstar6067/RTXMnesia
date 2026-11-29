@@ -173,6 +173,11 @@ namespace RTXMnesia.Dev
                     map = HplMap.Current;
                     map.player.readDevices = false;
                     if (map.GameUi.IsPaused) map.GameUi.Resume();
+                    if (next == "02_entrance_hall")
+                    {
+                        ScreenCapture.CaptureScreenshot(Path.GetFullPath("Logs/DebugPanel_02_entry.png"));
+                        yield return new WaitForSecondsRealtime(0.5f);
+                    }
                     var all = Array.FindAll(Resources.FindObjectsOfTypeAll<Player.HplHandsData>(), h => h.gameObject.scene.IsValid());
                     string list = string.Join(", ", all.Select(h => $"{h.gameObject.scene.name} model at {(h.hands != null ? h.hands.position : h.transform.position)} current={map.player.Hands != null && h.transform == map.player.Hands.Root}"));
                     Debug.Log($"[DebugPanelCheck] hands on {next}: {all.Length} ({list}), stray copies removed so far {strays}");

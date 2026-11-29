@@ -19,7 +19,7 @@ namespace RTXMnesia.Dev
         static Page s_page = Page.Points;
         static int s_category;
         static string s_pointFilter = "", s_mapFilter = "";
-        static bool s_closeAfterTeleport = true, s_pickUpWithEvents = true;
+        static bool s_closeAfterTeleport = true, s_pickUpWithEvents = true, s_allPoints;
 
         readonly HplGameUi _ui;
         readonly HplMap _map;
@@ -173,12 +173,54 @@ namespace RTXMnesia.Dev
 
         void DrawPoints()
         {
-            var category = GUILayout.Toolbar(s_category, HplDebugWorld.Categories);
-            if (category != s_category) _pending = () => { s_category = category; _scroll = default; };
             string filter = TextField("Поиск:", s_pointFilter);
             if (filter != s_pointFilter) _pending = () => { s_pointFilter = filter; _scroll = default; };
-            s_closeAfterTeleport = GUILayout.Toggle(s_closeAfterTeleport, "Закрывать панель после перемещения");
+            GUILayout.BeginHorizontal();
+            s_closeAfterTeleport = GUILayout.Toggle(s_closeAfterTeleport, "Закрывать панель после перемещения", GUILayout.ExpandWidth(false));
+            GUILayout.Space(24);
+            bool all = GUILayout.Toggle(s_allPoints, "Показать все объекты карты (с действиями)", GUILayout.ExpandWidth(false));
+            GUILayout.EndHorizontal();
+            if (all != s_allPoints) _pending = () => { s_allPoints = all; _scroll = default; };
             _points ??= _world.Points();
+            if (s_allPoints) DrawAllPoints();
+            else DrawShortPoints();
+        }
+
+        /// <summary>What a test usually goes to, by group, one button each.</summary>
+        void DrawShortPoints()
+        {
+            _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.ExpandHeight(true));
+            int shown = 0;
+            foreach (var group in HplDebugWorld.Groups)
+            {
+                bool header = false;
+                foreach (var point in _points)
+                {
+                    if (point.Group != group || !Matches(s_pointFilter, point.Label + " " + point.Name)) continue;
+                    if (!header)
+                    {
+                        header = true;
+                        GUILayout.Space(8);
+                        GUI.contentColor = new Color(1f, 0.85f, 0.35f);
+                        GUILayout.Label(group);
+                        GUI.contentColor = Color.white;
+                    }
+                    shown++;
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Space(16);
+                    GUILayout.Label($"{point.Label}    {point.Distance:0} м", _wrap);
+                    if (Button("К точке")) _pending = () => Teleport(point);
+                    GUILayout.EndHorizontal();
+                }
+            }
+            if (shown == 0) GUILayout.Label("Ничего не найдено: попробуйте «Показать все объекты карты».");
+            GUILayout.EndScrollView();
+        }
+
+        void DrawAllPoints()
+        {
+            var category = GUILayout.Toolbar(s_category, HplDebugWorld.Categories);
+            if (category != s_category) _pending = () => { s_category = category; _scroll = default; };
             _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.ExpandHeight(true));
             int shown = 0, hidden = 0;
             foreach (var point in _points)
