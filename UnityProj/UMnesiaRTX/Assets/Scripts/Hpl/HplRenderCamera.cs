@@ -32,6 +32,10 @@ namespace RTXMnesia.Hpl
         {
             s_camera = null; s_data = null; s_source = null;
             s_sources.Clear();
+#if RTXMNESIA_BENCHMARK_AUTO
+            // Test player only (-noRenderCamera): every scene renders with its own camera, to measure the leak without the workaround.
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-noRenderCamera") >= 0) return;
+#endif
             Application.onBeforeRender -= OnBeforeRender;
             Application.onBeforeRender += OnBeforeRender;
         }
