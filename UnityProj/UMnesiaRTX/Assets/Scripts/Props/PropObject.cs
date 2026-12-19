@@ -26,7 +26,8 @@ namespace RTXMnesia.Props
 
         // Breaking
         bool _breakActive, _breakDestroyJoints, _disableBreakable, _broken;
-        float _breakMinEnergy, _breakImpulse, _lifeLength, _lifeLengthCount;
+        float _breakMinEnergy, _breakImpulse, _lifeLengthCount;
+        readonly float _lifeLength;
         string _breakEntity = "", _breakEntityAlignBody = "", _breakSound = "", _breakParticleSystem = "";
         string _containedItem = "";
 
@@ -46,12 +47,19 @@ namespace RTXMnesia.Props
         int _stuckState;
         readonly List<(float min, float max, float lockedRange)> _jointData = new();
 
-        public PropObject(AmnesiaEntity entity) : base(entity, HplEntityType.Prop) { }
+        public PropObject(AmnesiaEntity entity) : base(entity, HplEntityType.Prop)
+        {
+            // Readonly so old saves cannot restore the original timeout on persistent shards.
+            _lifeLength = System.IO.Path.GetFileNameWithoutExtension(entity.file)?.ToLowerInvariant() switch
+            {
+                "wine01_broken" or "wine02_broken" or "vase01_broken" or "vase02_broken" or "ink_bottle_broken" => 0f,
+                _ => VarFloat("LifeLength", 0f)
+            };
+        }
 
         protected override void LoadVariables()
         {
             ObjType = GetObjectType(SubType);
-            _lifeLength = VarFloat("LifeLength", 0f);
             IsFood = VarBool("IsFood", false);
 
             _breakActive = VarBool("BreakActive", false);

@@ -59,6 +59,8 @@ PhysX создаёт джоинт, когда его GameObject становит
 
 ## Пропы и взаимодействие (шаг 4.3, Assets/Scripts/Props, namespace RTXMnesia.Props)
 
+- Отступление от HPL2 по просьбе пользователя. В `PropObject` отключён таймер `LifeLength` у осколков винных бутылок (`wine01_broken`, `wine02_broken`), ваз (`vase01_broken`, `vase02_broken`) и чернильницы с пером (`ink_bottle_broken`). Обе целые бутылки ссылаются на `wine01_broken.ent`. Массы, коллайдеры и столкновения с предметами берутся из исходных шаблонов. Срок жизни вычисляется при создании и не перезаписывается из старых сохранений. Проверка в редакторе `RTXMnesia.EditorDev.ShardTests.RunBatch` использует шаблоны карты `10_daniels_room`.
+
 - `HplProp` (ScriptApi, порт `iLuxProp` + `iLuxPropLoader::AfterLoad`): тела, джоинты, здоровье/прочность, эффекты (свет `FadeTo`, билборды и эмиссия `_EmissiveColor` через собственные runtime-материалы `HplEmission`), статическое движение, `SetDisableCollisionUntilOutsidePlayer`, связанные пропы. Переменные `.ent` — `Var*`, экземпляра карты — `InstanceVar*`, числа конфига — `ConfigFloat`.
 - `PropFactory.Create` по `EntityType`: `PropObject` (Grab/Push/Slide/Static, разбивание по энергии удара или здоровью → break-шаблон, ContainedItem), `PropSwingDoor` (Closed — лимит 2°, Locked, автозакрытие < 10°, поломка), `PropLamp` (зажигание огнивом + рассудок из `Player_Sanity`), `PropItem` (`HplGame.AddItem` — порт `cLuxInventory::AddItem`), `PropLevelDoor` (Locked; иначе `ChangeMap` со звуками двери `EnterSound` / `ExitSound`), `PropLever`, `PropWheel`, `PropMoveObject`, `PropGeneric`. StaticProp и простые модели — не пропы, но их тела всё равно физические.
 - Ошибки оригинала сохраняются (например, `SetStuckState` шарнира ставит оба лимита в min; счётчик огнива).
