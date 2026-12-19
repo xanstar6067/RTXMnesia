@@ -225,7 +225,7 @@ namespace RTXMnesia.Ui
             if (stage == null || !DebugOpen || !Settings.debugPanel || IsTransitioning || _map.IsChangingMap) return false;
             return _transition.Begin(stage.ScenePath, false, stage);
         }
-        /// <summary>A developer snapshot: loaded like a save, then a test session (no saves).</summary>
+        /// <summary>A developer snapshot: loaded like a save, then a test session.</summary>
         public bool BeginDebugSnapshot(string file)
         {
             if (!DebugOpen || !Settings.debugPanel || IsTransitioning || _map.IsChangingMap) return false;

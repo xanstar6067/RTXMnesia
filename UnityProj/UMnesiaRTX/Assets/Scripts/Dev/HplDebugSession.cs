@@ -20,11 +20,10 @@ namespace RTXMnesia.Dev
             HplDifficulty.HardMode = false;
         }
 
-        /// <summary>A panel action changes the running game: from now on a test run without saves.</summary>
-        public static void MarkTest(HplMap map)
+        /// <summary>A panel action changes the running game: from now on a test run.</summary>
+        public static void MarkTest()
         {
             Active = true;
-            if (map != null) map.disableAutoSaves = true;
         }
 
         /// <summary>A loaded snapshot: a test run without an entry preset, the difficulty of its data.</summary>
@@ -35,7 +34,6 @@ namespace RTXMnesia.Dev
 
         public static void Prepare(HplMap map)
         {
-            if (Active) map.disableAutoSaves = true;
             if (s_entry == null || s_entry.MapName != map.MapName) return;
             if (!string.IsNullOrEmpty(s_entry.StartArea) && map.player != null) map.player.startArea = s_entry.StartArea;
             foreach (var v in s_entry.Globals) HplGame.SetGlobalVar(v.Key, v.Value);

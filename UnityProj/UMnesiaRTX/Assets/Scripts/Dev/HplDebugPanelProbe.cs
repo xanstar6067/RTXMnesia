@@ -98,7 +98,7 @@ namespace RTXMnesia.Dev
             map.player.readDevices = false;
             ui = map.GameUi;
             if (ui.IsPaused) ui.Resume();
-            Check(HplDebugSession.Active && HplDebugSession.EnemiesPaused && map.disableAutoSaves, "Test flags did not survive scene activation");
+            Check(HplDebugSession.Active && HplDebugSession.EnemiesPaused && !map.disableAutoSaves, "Test flags did not survive scene activation");
             Check(HplGame.Items.Count(i => i.name.StartsWith("guiding_rod")) == 3 && HplGame.HasType("Lantern"), "Progression equipment missing after actual load");
             Check(HplGame.Items.Single(i => i.type == "LampOil").count == 5 && map.player.tinderboxes == 15, "Supplies missing after actual load");
             map.player.readDevices = true;
@@ -220,7 +220,7 @@ namespace RTXMnesia.Dev
             Check(ui.BeginDebugSnapshot(HplDebugSnapshots.List().Single().File), "Snapshot load rejected");
             yield return WaitMap(before, "03_archives");
             map = HplMap.Current;
-            Check(HplDebugSession.Active && map.disableAutoSaves, "A loaded snapshot must be a test session");
+            Check(HplDebugSession.Active && !map.disableAutoSaves, "A loaded snapshot must be a test session");
             Check(map.GetEntityByName("key_study_1") != null && HplGame.GetItem("key_study_1") == null &&
                   !HplGame.GlobalVars.ContainsKey("key_study_1"), "Snapshot did not restore the key");
             Check(Vector3.Distance(map.player.Body.FeetPosition, atKey) < 0.5f, "Snapshot did not restore the position");

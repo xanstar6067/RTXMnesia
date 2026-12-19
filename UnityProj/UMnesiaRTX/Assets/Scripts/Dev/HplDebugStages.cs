@@ -28,7 +28,7 @@ namespace RTXMnesia.Dev
         {
             var stages = ForMap(map.MapName);
             if (map.Script == null || index < 0 || index >= stages.Count) return;
-            HplDebugSession.MarkTest(map);
+            HplDebugSession.MarkTest();
             for (int i = withPrevious ? 0 : index; i <= index; i++)
                 if (!stages[i].Done(map)) stages[i].Run(world, map);
             map.DestroyPendingEntitiesNow();

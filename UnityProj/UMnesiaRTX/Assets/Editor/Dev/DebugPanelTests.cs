@@ -54,6 +54,8 @@ namespace RTXMnesia.EditorDev
         [MenuItem("Tools/RTXMnesia/Tests/Debug panel")]
         public static void RunBatch()
         {
+            float volume = AudioListener.volume;
+            AudioListener.volume = 0;
             int checks = 0;
             void Check(bool value, string message)
             {
@@ -124,13 +126,14 @@ namespace RTXMnesia.EditorDev
                 map.Build(); map.Begin();
                 var ui = map.gameObject.AddComponent<HplGameUi>(); ui.Init(map);
                 typeof(HplMap).GetProperty(nameof(HplMap.GameUi)).SetValue(map, ui);
-                Check(HplDebugSession.Active && map.disableAutoSaves, "Debug entry must prevent autosaves before level OnEnter");
+                Check(HplDebugSession.Active && !map.disableAutoSaves, "Debug entry must allow autosaves before level OnEnter");
                 Check(HplGame.HasType("Lantern") && HplGame.Items.Single(i => i.type == "LampOil").count == 5 && player.tinderboxes == 15 && player.lampOil == 100, "Starter supplies");
                 Check(map.Script.HasUseItemCallback("handdrill", "AreaCorpseHead") && HplGame.GetItem("handdrill") != null, "Morgue drill must be usable");
                 Check(HplGame.GetItem("copper_tube_1") == null, "Morgue copper tube must remain local");
                 int count = HplGame.Items.Count;
                 HplDebugSession.Supply(map); HplDebugSession.Supply(map);
                 Check(HplGame.Items.Count == count && HplGame.Items.Single(i => i.type == "LampOil").count == 5, "Refill must be idempotent");
+                ui.Settings.debugPanel = false;
                 Check(!ui.OpenDebugPanel(), "Disabled panel opened");
                 ui.Settings.debugPanel = true;
                 float before = Time.timeScale;
@@ -150,8 +153,8 @@ namespace RTXMnesia.EditorDev
                 Check(enemy.Body.Position == position, "Disabled AI moved its character body");
                 ui.Settings.debugPanel = false;
                 Check(!HplDebugSession.EnemiesPaused, "Disabling panel must release AI override");
-                string blocked = Path.GetFullPath("Logs/DebugPanelMustNotSave.sav");
-                Check(HplSaveHandler.AutoSave(map) == null && !HplSaveHandler.SaveGameToFile(map, blocked) && !File.Exists(blocked), "Debug session wrote a save");
+                string path = HplSaveHandler.AutoSave(map);
+                Check(File.Exists(path) && HplSaveHandler.ReadFile(path) != null, "Debug session save must be readable");
                 HplGame.Reset();
                 Check(!HplDebugSession.Active && !HplDebugSession.DisableEnemyAI && HplGame.Items.Count == 0, "New game / load must reset debug run");
                 CheckArchives(Stage("03_archives"), Check);
@@ -168,6 +171,7 @@ namespace RTXMnesia.EditorDev
             finally
             {
                 HplGame.Reset();
+                AudioListener.volume = volume;
                 Physics.simulationMode = physics;
                 Time.timeScale = timeScale;
                 Cursor.lockState = cursor; Cursor.visible = visible;

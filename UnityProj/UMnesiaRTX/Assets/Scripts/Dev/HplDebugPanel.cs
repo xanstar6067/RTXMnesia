@@ -103,8 +103,8 @@ namespace RTXMnesia.Dev
             GUILayout.FlexibleSpace();
             if (_message != "") GUILayout.Label(_message, _wrap);
             GUILayout.Label(HplDebugSession.Active
-                ? "Тестовый сеанс: запись сохранений отключена; загрузка сохранения или новая игра завершает его."
-                : "Первое перемещение или изменение начнёт тестовый сеанс без записи сохранений.", _wrap);
+                ? "Тестовый сеанс. Изменения попадут в обычные сохранения профиля."
+                : "Изменения через панель попадут в обычные сохранения профиля.", _wrap);
             GUILayout.EndArea();
             GUI.matrix = previous;
             GUI.depth = previousDepth;

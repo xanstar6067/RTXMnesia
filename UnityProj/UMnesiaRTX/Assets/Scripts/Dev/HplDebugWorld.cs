@@ -12,7 +12,7 @@ namespace RTXMnesia.Dev
     /// <summary>
     /// What the debug panel knows about the loaded map: points of interest, the items met on this level and the
     /// actions on them. Created with the UI, before any script or save changes the map, so picked up items stay listed.
-    /// Every changing action turns the run into a test session (no saves).
+    /// Every changing action turns the run into a test session.
     /// </summary>
     public sealed class HplDebugWorld
     {
@@ -131,7 +131,7 @@ namespace RTXMnesia.Dev
         public bool PickUp(PropItem prop)
         {
             if (prop == null) return false;
-            HplDebugSession.MarkTest(_map);
+            HplDebugSession.MarkTest();
             prop.OnInteract(null, default);
             prop.RunInteractCallback();
             bool picked = _map.IsDestroyPending(prop);
@@ -142,7 +142,7 @@ namespace RTXMnesia.Dev
         /// <summary>Into the inventory only: no hints, callbacks or completion points, the prop stays on the map.</summary>
         public bool Give(LevelItem item)
         {
-            HplDebugSession.MarkTest(_map);
+            HplDebugSession.MarkTest();
             if (item.Type is "Note" or "Diary")
             {
                 if (item.Type == "Note" ? HplGame.JournalEntries.Exists(e => e.type == item.Type && e.textEntry == item.Val)
@@ -183,7 +183,7 @@ namespace RTXMnesia.Dev
         /// <summary>One of a counted stack, or the whole stack / item.</summary>
         public void Remove(HplGame.Item item, bool all)
         {
-            HplDebugSession.MarkTest(_map);
+            HplDebugSession.MarkTest();
             if (all) HplGame.Items.Remove(item);
             else HplGame.RemoveItem(item);
             AfterRemoval();
@@ -191,7 +191,7 @@ namespace RTXMnesia.Dev
 
         public void ClearInventory()
         {
-            HplDebugSession.MarkTest(_map);
+            HplDebugSession.MarkTest();
             HplGame.Items.Clear();
             if (_map.player != null) _map.player.tinderboxes = 0;
             AfterRemoval();
@@ -200,7 +200,7 @@ namespace RTXMnesia.Dev
         public void AddTinderboxes(int amount)
         {
             if (_map.player == null) return;
-            HplDebugSession.MarkTest(_map);
+            HplDebugSession.MarkTest();
             _map.player.tinderboxes = Mathf.Max(0, _map.player.tinderboxes + amount);
         }
 
@@ -374,7 +374,7 @@ namespace RTXMnesia.Dev
             var previous = (player.Body.FeetPosition, player.Yaw, player.Pitch);
             if (point.Start != null)
             {
-                HplDebugSession.MarkTest(_map);
+                HplDebugSession.MarkTest();
                 HplDebugTeleport.PlaceAtStart(player, point.Start);
                 message = "Перемещение к " + point.Name;
             }
@@ -388,7 +388,7 @@ namespace RTXMnesia.Dev
                     message = "Рядом с " + point.Name + " не нашлось свободного места.";
                     return false;
                 }
-                HplDebugSession.MarkTest(_map);
+                HplDebugSession.MarkTest();
                 HplDebugTeleport.Place(player, feet, bounds.center);
                 message = "Перемещение к " + point.Name +
                           (result == HplDebugTeleport.Result.Hidden ? " (объект закрыт или за преградой)" : "") +
@@ -410,13 +410,13 @@ namespace RTXMnesia.Dev
 
         public void SetActive(HplEntity entity, bool active)
         {
-            HplDebugSession.MarkTest(_map);
+            HplDebugSession.MarkTest();
             entity.SetActive(active);
         }
 
         public void SetLocked(HplEntity entity, bool locked)
         {
-            HplDebugSession.MarkTest(_map);
+            HplDebugSession.MarkTest();
             if (entity is PropSwingDoor door) door.SetLocked(locked, false);
             else if (entity is PropLevelDoor level) level.Locked = locked;
         }
