@@ -182,6 +182,8 @@ namespace RTXMnesia.Dev
             }
             else _report.AppendLine("No box light on this map: the box light check is skipped");
 
+            CheckHandReflections(camera, saved);
+
             // Ray-traced reflections: every level, with the default shadows and AO.
             byte[] reflOff = null, reflHigh = null;
             for (int level = 0; level < HplRayTracing.ReflectionLevels; level++)
@@ -189,6 +191,8 @@ namespace RTXMnesia.Dev
                 var s = saved.Copy();
                 s.lighting = 1;
                 s.rtReflections = level;
+                s.rtReflectHands = true;
+                s.rtGlintSuppression = 40; // Keep the brightness ceiling fixed when comparing quality levels.
                 HplGraphics.Apply(s);
                 double ms = Capture(camera, rt, $"{mapName}_refl{level}", out var image);
                 if (level == 0) reflOff = image;
@@ -200,9 +204,12 @@ namespace RTXMnesia.Dev
                 bool cameraSsr = hd.frameSettings.IsEnabled(FrameSettingsField.SSR);
                 if (level > 0 && found)
                 {
-                    int excluded = (1 << HplRayTracing.HandsLayer) | (1 << HplRayTracing.GiOnlyLayer);
+                    int excluded = 1 << HplRayTracing.GiOnlyLayer;
                     Check(ssr.layerMask.overrideState && ssr.layerMask.value.value == ~excluded,
-                          $"RT reflections {level}: only first-person geometry and GI emitters excluded");
+                          $"RT reflections {level}: only GI emitters excluded");
+                    const float expected = 1f;
+                    Check(Mathf.Approximately(ssr.clampValue, expected),
+                          $"RT reflections {level}: brightness clamp {ssr.clampValue} (expected {expected})");
                 }
                 _report.AppendLine($"RT reflections {level}: component {found}, active {ssr?.active}, tracing {ssr?.tracing.value}, min smoothness {ssr?.minSmoothness:0.00}, camera SSR {cameraSsr}, {ms:0.00} ms/frame");
                 Check(found && ssr.active == (level > 0) && cameraSsr == (level > 0) && (level == 0 || ssr.tracing.value == RayCastingMode.RayTracing),
@@ -453,6 +460,28 @@ namespace RTXMnesia.Dev
             long sum = 0;
             for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]);
             return sum / (255f * a.Length);
+        }
+
+        void CheckHandReflections(Camera camera, HplUserSettings saved)
+        {
+            var s = saved.Copy();
+            s.lighting = 1;
+            s.rtPathTracing = 0;
+            s.rtReflections = 2;
+            s.rtGlintSuppression = 40;
+            foreach (bool visible in new[] { true, false, true })
+            {
+                s.rtReflectHands = visible;
+                HplGraphics.Apply(s);
+                camera.Render();
+                var ssr = HDCamera.GetOrCreate(camera).volumeStack.GetComponent<ScreenSpaceReflection>();
+                int excluded = 1 << HplRayTracing.GiOnlyLayer;
+                if (!visible) excluded |= 1 << HplRayTracing.HandsLayer;
+                Check(HplRayTracing.Applied(s) && ssr.enabled.value && ssr.layerMask.value.value == ~excluded &&
+                      Mathf.Approximately(ssr.clampValue, 1f),
+                      $"RT hands visible={visible}, camera mask {ssr.layerMask.value.value}, clamp {ssr.clampValue}");
+            }
+            HplGraphics.Apply(saved);
         }
 
         /// <summary>Renders 40 frames (denoiser history), saves the last one; the mean GPU-synchronous frame time.</summary>

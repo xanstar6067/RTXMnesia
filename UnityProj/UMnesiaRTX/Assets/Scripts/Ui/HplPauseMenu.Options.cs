@@ -405,6 +405,11 @@ namespace RTXMnesia.Ui
             ScrollCombo(MenuControl.RtAo, settings, !on);
             ScrollCombo(MenuControl.RtReflections, settings, !on);
             ScrollCombo(MenuControl.RtGi, settings, !on);
+            bool reflectionsOff = !on || settings.rtReflections == 0;
+            ScrollAdjust("Подавление бликов", settings.rtGlintSuppression + "%", settings.rtGlintSuppression / 100f,
+                MenuControl.GlintLess, MenuControl.GlintMore, MenuControl.GlintSlider, reflectionsOff);
+            ScrollToggle("Руки в отражениях", settings.rtReflectHands, MenuControl.RtReflectHands, reflectionsOff);
+            Note("Эта настройка также влияет на фонарь и другие предметы в руках.");
             Section("Режимы");
             ScrollCombo(MenuControl.RtPathTracing, settings, !on);
             if (on && settings.rtPathTracing > 0) Note(PathTracingNote);

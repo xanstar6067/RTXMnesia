@@ -479,6 +479,7 @@ namespace RTXMnesia.Ui
             {
                 float value = _menu.SliderValue(_dragSlider.Value, mouse.position.ReadValue());
                 if (_dragSlider == MenuControl.VolumeSlider) DraftSettings.masterVolume = Mathf.Round(value * 100) / 100f;
+                else if (_dragSlider == MenuControl.GlintSlider) DraftSettings.rtGlintSuppression = Mathf.RoundToInt(value * 100);
                 else if (_dragSlider == MenuControl.GammaSlider)
                     DraftSettings.gamma = Mathf.Round((HplUserSettings.MinGamma + value * (HplUserSettings.MaxGamma - HplUserSettings.MinGamma)) * 20f) / 20f;
                 else if (_dragSlider == MenuControl.HdrPeakSlider)
@@ -551,7 +552,7 @@ namespace RTXMnesia.Ui
             }
             else if (control >= MenuControl.Subtitles && control <= MenuControl.SmoothMouse ||
                      control == MenuControl.GammaLess || control == MenuControl.GammaMore || control == MenuControl.Commentary || control == MenuControl.DebugPanel || control == MenuControl.ShowFps ||
-                     control is MenuControl.Bloom or MenuControl.ImageTrail or MenuControl.RadialBlur or MenuControl.RtEnabled or MenuControl.SoftShadows or MenuControl.ContactShadows or MenuControl.LanternShadow or MenuControl.ShadowCache or MenuControl.VisibleDarkness ||
+                     control is MenuControl.Bloom or MenuControl.ImageTrail or MenuControl.RadialBlur or MenuControl.RtEnabled or MenuControl.RtReflectHands or MenuControl.GlintLess or MenuControl.GlintMore or MenuControl.SoftShadows or MenuControl.ContactShadows or MenuControl.LanternShadow or MenuControl.ShadowCache or MenuControl.VisibleDarkness ||
                      control >= MenuControl.HdrPeakLess && control <= MenuControl.HdrDefaults) Activate(_selected, direction);
         }
 
@@ -758,6 +759,7 @@ namespace RTXMnesia.Ui
                     _scroll = 0;
                     break;
                 // The ray tracing switch (the field keeps its old name, settings files and tests use it).
+                case MenuControl.RtReflectHands: DraftSettings.rtReflectHands = !DraftSettings.rtReflectHands; break;
                 case MenuControl.RtEnabled: DraftSettings.lighting = DraftSettings.lighting == 1 ? 0 : 1; break;
                 case MenuControl.ScrollUp: _scroll = Mathf.Clamp(_scroll - _menu.ScrollStepSize, 0, _menu.ScrollMax); break;
                 case MenuControl.ScrollDown: _scroll = Mathf.Clamp(_scroll + _menu.ScrollStepSize, 0, _menu.ScrollMax); break;
@@ -792,6 +794,8 @@ namespace RTXMnesia.Ui
                     break;
                 }
                 case MenuControl.SmoothMouse: DraftSettings.smoothMouse = !DraftSettings.smoothMouse; break;
+                case MenuControl.GlintLess: DraftSettings.rtGlintSuppression = Mathf.Clamp(DraftSettings.rtGlintSuppression + 5 * less, 0, 100); break;
+                case MenuControl.GlintMore: DraftSettings.rtGlintSuppression = Mathf.Clamp(DraftSettings.rtGlintSuppression + 5 * more, 0, 100); break;
                 case MenuControl.VolumeLess: DraftSettings.masterVolume = Mathf.Clamp01(DraftSettings.masterVolume + 0.05f * less); break;
                 case MenuControl.VolumeMore: DraftSettings.masterVolume = Mathf.Clamp01(DraftSettings.masterVolume + 0.05f * more); break;
                 case MenuControl.SensitivityLess: DraftSettings.mouseSensitivity = Mathf.Clamp(DraftSettings.mouseSensitivity + 0.1f * less, 0.2f, 5f); break;

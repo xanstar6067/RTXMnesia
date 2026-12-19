@@ -40,6 +40,8 @@ namespace RTXMnesia.Ui
         public int rtAo = HplRayTracing.AoDefault;
         /// <summary>Ray-traced reflections (RTX tab): 0 — off, 1..3 — low, medium, high.</summary>
         public int rtReflections = HplRayTracing.ReflectionsDefault;
+        public int rtGlintSuppression = 40;
+        public bool rtReflectHands = true;
         /// <summary>Ray-traced global illumination (RTX tab): 0 — off, 1..3 — low, medium, high.</summary>
         public int rtGi = HplRayTracing.GiDefault;
         /// <summary>RTX tab: ray-traced shadows also from the lights HPL2 drew without shadows (candles).</summary>
@@ -193,6 +195,7 @@ namespace RTXMnesia.Ui
             rtShadows = Mathf.Clamp(rtShadows, 0, HplRayTracing.ShadowLights.Length - 1);
             rtAo = Mathf.Clamp(rtAo, 0, HplRayTracing.AoLevels - 1);
             rtReflections = Mathf.Clamp(rtReflections, 0, HplRayTracing.ReflectionLevels - 1);
+            rtGlintSuppression = Mathf.Clamp(rtGlintSuppression, 0, 100);
             rtGi = Mathf.Clamp(rtGi, 0, HplRayTracing.GiLevels - 1);
             ssgi = Mathf.Clamp(ssgi, 0, HplRayTracing.SsgiLevels - 1);
             rtPathTracing = Mathf.Clamp(rtPathTracing, 0, HplRayTracing.PathTracingSamples.Length - 1);

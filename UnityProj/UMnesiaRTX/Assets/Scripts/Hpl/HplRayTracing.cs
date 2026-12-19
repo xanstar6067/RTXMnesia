@@ -54,6 +54,8 @@ namespace RTXMnesia.Hpl
         /// low traces at half resolution.
         /// </summary>
         public const int ReflectionLevels = 4, ReflectionsDefault = 2;
+        // Logarithmic slider from HDRP's default ceiling (100) down to its minimum (0.001).
+        static float ReflectionClamp(int suppression) => Mathf.Pow(10f, 2f - suppression * 0.05f);
         static readonly float[] ReflectionMinSmoothness = { 1f, 0.55f, 0.45f, 0.35f };
         static readonly float[] ReflectionRayLength = { 0f, 10f, 25f, 50f };
 
@@ -94,7 +96,7 @@ namespace RTXMnesia.Hpl
         public const int GiOnlyLayer = 28;
         const int AllButGiOnly = ~(1 << GiOnlyLayer);
         /// <summary>
-        /// Layer of the player's hands and the object in them (PlayerHands): excluded from RTGI and RT reflections. The lantern's
+        /// Layer of the player's hands and the object in them (PlayerHands): excluded from RTGI and optionally from reflections. The lantern's
         /// light is a few cm from its model and the hand, which the rays of the hand's own pixels hit at once: the hands
         /// and the lantern glowed orange (mean of the frame 31 against 20 without RTGI). Still in the acceleration
         /// structure: path tracing draws only what is in it.
@@ -115,6 +117,8 @@ namespace RTXMnesia.Hpl
         public static int Ao { get; private set; }
         /// <summary>RT reflections: 0 — off, 1..3 — low, medium, high.</summary>
         public static int Reflections { get; private set; }
+        static int s_glintSuppression;
+        static bool s_reflectHands;
         /// <summary>RTGI: 0 — off, 1..3 — low, medium, high.</summary>
         public static int Gi { get; private set; }
         /// <summary>Screen space GI in effect: 0 — off, 1..3 — low, medium, high (never with RTGI).</summary>
@@ -165,6 +169,8 @@ namespace RTXMnesia.Hpl
             Shadows = Active ? s.rtShadows : 0;
             Ao = Active ? s.rtAo : 0;
             Reflections = Active ? s.rtReflections : 0;
+            s_glintSuppression = s.rtGlintSuppression;
+            s_reflectHands = s.rtReflectHands;
             Gi = Active ? s.rtGi : 0;
             ScreenGi = Gi == 0 && s.lightingSet == 1 ? s.ssgi : 0;
             PathTracing = Active ? s.rtPathTracing : 0;
@@ -223,9 +229,9 @@ namespace RTXMnesia.Hpl
             s_reflection.active = Reflections > 0;
             if (Reflections == 0) return;
             s_reflection.enabled.Override(true);
-            // A hit on the first-person model next to the flame leaves bright speckles in the reflection
-            // history as the lantern moves. Keep its light on the world, but skip the model as a ray target.
-            s_reflection.layerMask.Override(AllButGiOnly & ~(1 << HandsLayer));
+            s_reflection.layerMask.Override(s_reflectHands ? AllButGiOnly : AllButGiOnly & ~(1 << HandsLayer));
+            // Limit bright hits near the lantern before they enter the reflection denoiser's history.
+            s_reflection.clampValue = ReflectionClamp(s_glintSuppression);
             s_reflection.tracing.Override(RayCastingMode.RayTracing);
             s_reflection.mode.Override(RayTracingMode.Performance);
             // Custom quality: the values below instead of the asset's quality levels.
@@ -335,6 +341,7 @@ namespace RTXMnesia.Hpl
             bool active = s.lighting == 1 && SystemInfo.supportsRayTracing;
             if (active != Active) return false;
             return !active || Shadows == s.rtShadows && Ao == s.rtAo && Reflections == s.rtReflections && Gi == s.rtGi &&
+                   (Reflections == 0 || s_glintSuppression == s.rtGlintSuppression && s_reflectHands == s.rtReflectHands) &&
                    AllShadows == (s.rtShadows > 0 && s.rtAllShadows) && LanternShadows == s.rtLanternShadows &&
                    PathTracing == s.rtPathTracing;
         }
