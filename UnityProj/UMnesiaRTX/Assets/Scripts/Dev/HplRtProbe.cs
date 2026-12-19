@@ -198,6 +198,12 @@ namespace RTXMnesia.Dev
                 bool found = profile != null && profile.TryGet(out ssr);
                 hd = HDCamera.GetOrCreate(camera);
                 bool cameraSsr = hd.frameSettings.IsEnabled(FrameSettingsField.SSR);
+                if (level > 0 && found)
+                {
+                    int excluded = (1 << HplRayTracing.HandsLayer) | (1 << HplRayTracing.GiOnlyLayer);
+                    Check(ssr.layerMask.overrideState && ssr.layerMask.value.value == ~excluded,
+                          $"RT reflections {level}: only first-person geometry and GI emitters excluded");
+                }
                 _report.AppendLine($"RT reflections {level}: component {found}, active {ssr?.active}, tracing {ssr?.tracing.value}, min smoothness {ssr?.minSmoothness:0.00}, camera SSR {cameraSsr}, {ms:0.00} ms/frame");
                 Check(found && ssr.active == (level > 0) && cameraSsr == (level > 0) && (level == 0 || ssr.tracing.value == RayCastingMode.RayTracing),
                       $"RT reflections {level}: {(level > 0 ? "traced by the camera" : "no SSR on the camera")}");

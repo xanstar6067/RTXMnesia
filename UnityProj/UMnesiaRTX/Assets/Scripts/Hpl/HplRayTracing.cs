@@ -94,7 +94,7 @@ namespace RTXMnesia.Hpl
         public const int GiOnlyLayer = 28;
         const int AllButGiOnly = ~(1 << GiOnlyLayer);
         /// <summary>
-        /// Layer of the player's hands and the object in them (PlayerHands): RTGI leaves it out of its rays. The lantern's
+        /// Layer of the player's hands and the object in them (PlayerHands): excluded from RTGI and RT reflections. The lantern's
         /// light is a few cm from its model and the hand, which the rays of the hand's own pixels hit at once: the hands
         /// and the lantern glowed orange (mean of the frame 31 against 20 without RTGI). Still in the acceleration
         /// structure: path tracing draws only what is in it.
@@ -223,7 +223,9 @@ namespace RTXMnesia.Hpl
             s_reflection.active = Reflections > 0;
             if (Reflections == 0) return;
             s_reflection.enabled.Override(true);
-            s_reflection.layerMask.Override(AllButGiOnly);
+            // A hit on the first-person model next to the flame leaves bright speckles in the reflection
+            // history as the lantern moves. Keep its light on the world, but skip the model as a ray target.
+            s_reflection.layerMask.Override(AllButGiOnly & ~(1 << HandsLayer));
             s_reflection.tracing.Override(RayCastingMode.RayTracing);
             s_reflection.mode.Override(RayTracingMode.Performance);
             // Custom quality: the values below instead of the asset's quality levels.
