@@ -18,14 +18,15 @@ namespace RTXMnesia.EditorDev
             try
             {
                 Physics.simulationMode = SimulationMode.Script;
-                Sweep();
+                Sweep("10_daniels_room", "wine01", "vase01", "vase02", "ink_bottle", "mansion");
+                Sweep("04_wine_cellar_lab", "wood_box01", "wood_box02", "wood_box03", "barrel01");
             }
             finally { Physics.simulationMode = mode; }
         }
 
-        static void Sweep()
+        static void Sweep(string scene, params string[] names)
         {
-            EditorSceneManager.OpenScene("Assets/AmnesiaImported/Levels/maps/main/ch01/10_daniels_room.unity");
+            EditorSceneManager.OpenScene($"Assets/AmnesiaImported/Levels/maps/main/ch01/{scene}.unity");
             var map = UnityEngine.Object.FindAnyObjectByType<HplMap>();
             map.runScript = false;
             map.Build();
@@ -37,7 +38,6 @@ namespace RTXMnesia.EditorDev
             box.isKinematic = true;
             box.gameObject.AddComponent<BoxCollider>().size = new Vector3(18, 1, 0.5f);
             box.position = new Vector3(0, 100.5f, -2);
-            string[] names = { "wine01", "vase01", "vase02", "ink_bottle", "mansion" };
             var props = names.Select((name, i) => (PropObject)map.CreateEntity("test_" + name,
                 name + "_broken.ent", new Vector3(3 * i - 6, 100.5f, 0), Quaternion.identity, Vector3.one)
                 ?? throw new Exception("Missing template: " + name)).ToArray();
@@ -49,16 +49,19 @@ namespace RTXMnesia.EditorDev
                     if (!map.IsDestroyPending(prop)) prop.UpdateLogic(dt);
                 map.PhysicsWorld.Step(dt);
             }
-            if (!map.IsDestroyPending(props.Last())) throw new Exception("Wood debris did not expire");
+            foreach (var prop in props)
+                if (map.IsDestroyPending(prop)) throw new Exception("Debris expired: " + prop.Name);
             map.DestroyPendingEntitiesNow();
+            var start = props.SelectMany(p => p.PhysicsBodies).ToDictionary(b => b, b => b.Position);
             for (float t = 0; t < 4; t += dt)
             {
                 box.MovePosition(box.position + Vector3.forward * dt);
                 map.PhysicsWorld.Step(dt);
             }
-            foreach (var prop in props.Take(props.Length - 1))
+            foreach (var prop in props)
             {
-                if (!map.Entities.Contains(prop) || !prop.PhysicsBodies.Any(b => b.Position.z > 1 && b.Position.y >= 99.9f))
+                if (!map.Entities.Contains(prop) || !prop.PhysicsBodies.Any(b =>
+                    b.Position.z - start[b].z > 1 && b.Position.y >= 99.9f))
                     throw new Exception("Missing or immovable shards: " + prop.Name);
                 Debug.Log($"Shard sweep passed: {prop.Name}, {prop.PhysicsBodies.Count} bodies");
             }
