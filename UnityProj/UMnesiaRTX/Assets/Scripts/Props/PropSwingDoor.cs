@@ -209,6 +209,25 @@ namespace RTXMnesia.Props
                     if (Mathf.Abs(j.hinge.GetAngle()) < 10f * Mathf.Deg2Rad) SetClosed(true, false);
         }
 
+        HplPhysicsBody DisableBrokenLeaf()
+        {
+            FullGameSave = true;
+            HplPhysicsBody main = null;
+            foreach (var body in PhysicsBodies)
+            {
+                if (body.IsStatic) continue;
+                main = body;
+                body.Active = false;
+                foreach (var r in body.Data.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            }
+            return main;
+        }
+
+        public override void AfterStateRestore()
+        {
+            if (_broken) DisableBrokenLeaf();
+        }
+
         protected override void OnHealthChange()
         {
             if (!_breakable || _disableBreakable || _broken) return;
@@ -219,14 +238,7 @@ namespace RTXMnesia.Props
                 sound = _breakSound;
                 ps = _breakPS;
                 _broken = true;
-                HplPhysicsBody main = null;
-                foreach (var body in PhysicsBodies)
-                {
-                    if (body.IsStatic) continue;
-                    main = body;
-                    body.Active = false;
-                    foreach (var r in body.Data.GetComponentsInChildren<Renderer>()) r.enabled = false;
-                }
+                var main = DisableBrokenLeaf();
                 if (main != null && _brokenEntity != "")
                 {
                     Matrix4x4 local = Matrix4x4.TRS(main.LoadLocalPosition, main.LoadLocalRotation, Vector3.one);

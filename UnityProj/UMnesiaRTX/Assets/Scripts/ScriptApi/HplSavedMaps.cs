@@ -446,6 +446,15 @@ namespace RTXMnesia.ScriptApi
 
             // Entities setup.
             foreach (var (e, data) in loaded) LoadFull(map, e, data);
+            if (!s.full)
+            {
+                // The fresh scene still contains the intact prop. Remove it without breaking it again.
+                foreach (var (e, _) in loaded)
+                    if (e is PropObject debris && debris.BrokenSourceId >= 0 &&
+                        Find(byKey, "#" + debris.BrokenSourceId) is PropObject source && !source.DestroyMe)
+                        map.DestroyEntity(source);
+                map.DestroyPendingEntitiesNow();
+            }
             // After the props: a sticky area makes its attached body static again; the ropes (cLuxSavedMap: after
             // the entities) take their saved particles and bodies.
             foreach (var (e, data) in loaded)

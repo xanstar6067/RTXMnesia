@@ -28,6 +28,9 @@ namespace RTXMnesia.Props
         bool _breakActive, _breakDestroyJoints, _disableBreakable, _broken;
         float _breakMinEnergy, _breakImpulse, _lifeLengthCount;
         readonly float _lifeLength;
+        readonly bool _persistentDebris;
+        internal int BrokenSourceId = -1;
+        protected override bool ForceFullGameSave => _persistentDebris && Id < 0;
         string _breakEntity = "", _breakEntityAlignBody = "", _breakSound = "", _breakParticleSystem = "";
         string _containedItem = "";
 
@@ -58,7 +61,16 @@ namespace RTXMnesia.Props
             if ((template.EndsWith("_broken", System.StringComparison.OrdinalIgnoreCase) ||
                  template.EndsWith("_destroyed", System.StringComparison.OrdinalIgnoreCase)) &&
                 Bodies.Exists(b => b.Data.mass > 0f && b.Data.collideNonCharacter))
+            {
+                _persistentDebris = true;
                 _lifeLength = 0f;
+            }
+        }
+
+        public override void AfterStateRestore()
+        {
+            // Older saves can have FullGameSave=false even on spawned fragments.
+            if (ForceFullGameSave) FullGameSave = true;
         }
 
         protected override void LoadVariables()
@@ -295,6 +307,7 @@ namespace RTXMnesia.Props
             }
             var baseBody = PhysicsBodies[index];
             Vector3 center = baseBody.Position;
+            bool keepDrop = false;
 
             if (_breakDestroyJoints)
             {
@@ -313,6 +326,11 @@ namespace RTXMnesia.Props
                 var created = Map.CreateEntity(Name + "_broken", _breakEntity, entityPose.GetPosition(), entityPose.rotation, Component.scale);
                 if (created is HplProp prop)
                 {
+                    if (prop is PropObject debris && debris._persistentDebris)
+                    {
+                        debris.BrokenSourceId = Id;
+                        keepDrop = true;
+                    }
                     foreach (var b in prop.PhysicsBodies)
                     {
                         Vector3 dir = (b.WorldCenterOfMass - entityPose.GetPosition()).normalized;
@@ -340,7 +358,10 @@ namespace RTXMnesia.Props
             {
                 // cLuxProp_Item::SetSpawnContainerID: the map cache keeps the container "with an active item".
                 if (Map.CreateEntity(Name + "_item", _containedItem, center, Quaternion.identity, Vector3.one) is PropItem item)
+                {
                     item.SpawnContainer = Name;
+                    if (keepDrop) item.FullGameSave = true;
+                }
             }
 
             PlaySoundAt(Name + "_BreakSound", _breakSound, center);

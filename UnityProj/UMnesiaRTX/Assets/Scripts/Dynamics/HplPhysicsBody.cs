@@ -346,6 +346,12 @@ namespace RTXMnesia.Dynamics
 
         internal void BeforeSimulate(float timeStep)
         {
+            // PhysX still handles contacts and wake-up. A sleeper's pre-impact velocity is zero.
+            if (!IsStatic && !BuoyancyActive && Rigidbody.IsSleeping())
+            {
+                _previousLinear = _previousAngular = Vector3.zero;
+                return;
+            }
             _previousLinear = LinearVelocity;
             _previousAngular = AngularVelocity;
             _previousCenter = Rigidbody.worldCenterOfMass;

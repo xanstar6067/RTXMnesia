@@ -4,6 +4,8 @@
 
 ## Физика сущностей (шаг 4.2, Assets/Scripts/Dynamics, namespace RTXMnesia.Dynamics)
 
+- `HplPhysicsBody.BeforeSimulate` пропускает чтение скоростей, центра масс и ограничение скоростей для спящих динамических тел без активной плавучести. Предударная скорость у них нулевая. Коллайдеры остаются активны, контакт будит тело. `RTXMnesia.EditorDev.ShardTests.RunStress` сравнивает шаг физики и логики обломков на `04_wine_cellar_lab` без дополнительных тел, в первую секунду падения 100 комплектов обломков ящика и после оседания. Замер без графики, для установившихся состояний берётся медиана пяти серий по 60 шагов.
+
 Порт Newton-обёртки HPL2 (`iPhysicsBody`, `iPhysicsJoint*`, `iPhysicsWorld`) поверх PhysX.
 - Пространство: позиции/направления HPL → Unity `(−x, y, z)`; осевые векторы (ω, момент) → `(x, −y, −z)`; кватернион `(x, −y, −z, w)`; матрица `S·M·S`, S = diag(−1,1,1,1) — `HplSpace`. `HplMatrix` — `cMatrixf`/`cMath` (MatrixRotate XYZ = Rz·Ry·Rx, GetRight/Up/Forward — строки, `GetAngleDistance`, `HplPid` = `cPidController`). Логику с углами писать в пространстве HPL через `Hpl*`-аксессоры тела, а не переводить формулы.
 - `HplPhysicsBody` (Rigidbody): масса 0 = кинематическое, interpolation только в Play, итерации решателя 12/4. `AddImpulse` = `ForceMode.VelocityChange` (`NewtonBodyAddImpulse` принимает Δv), в точке — масса × Δv. Damping Unity = clamp(d, 0.001, 1) × 0.02 × 60. Ограничение скорости повторяет ошибку HPL2 (длина сравнивается с max²). Статическое движение (`StaticLinearMove`/`StaticAngularMove`) — кинематический MovePosition/MoveRotation, поворот `RotateXYZ(ω·dt)·R` в пространстве HPL.
