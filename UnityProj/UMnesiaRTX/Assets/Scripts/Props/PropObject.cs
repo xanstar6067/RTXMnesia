@@ -116,6 +116,12 @@ namespace RTXMnesia.Props
                     if (MaxFocusDistance <= 0f) MaxFocusDistance = ConfigFloat("Push_DefaultMaxFocusDist");
                     break;
                 case ObjectType.Slide:
+                    // Intentional change from the .ent. Set this before SetupAfterLoad caches
+                    // the default collision flags so releasing a drawer restores contact too.
+                    if (string.Equals(System.IO.Path.GetFileName(Component.file), "chest_of_drawers_nice.ent",
+                                      System.StringComparison.OrdinalIgnoreCase))
+                        foreach (var joint in Joints)
+                            if (joint.Type == HplJointType.Slider) joint.Child.CollideCharacter = true;
                     _slide.slideMaxSpeed = VarFloat("SlideMaxSpeed", 5f);
                     _slide.slideSlowDownFactor = VarFloat("SlideSlowDownFactor", 1f);
                     _slide.slideSpeedFactor = VarFloat("SlideSpeedFactor", 1f);

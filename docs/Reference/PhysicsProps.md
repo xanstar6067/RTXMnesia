@@ -1,5 +1,11 @@
 # Физика сущностей, пропы и взаимодействие
 
+## Ящики комода chest_of_drawers_nice
+
+По просьбе пользователя (2026-12-20) в `PropObject.LoadVariables` включён `CollideCharacter` у дочерних тел слайдеров этого шаблона до запоминания исходных флагов в `HplProp.SetupAfterLoad`. В оригинальном `.ent` у всех трёх ящиков флаг выключен. Изменение действует на персонажей, включая врагов. Другие модели мебели и разбитый комод сохраняют исходные настройки.
+
+Пакетная проверка `RTXMnesia.EditorDev.PhysicsTests.CheckDrawers` сверяет флаги 21 ящика на картах `03_archives`, `10_daniels_room` и `11_study`. У `chest_of_drawers_nice_3` в архиве она также выдвигает все три ящика через физику и проверяет контакт с капсулой через `HplPhysics.CheckShapeWorldCollision`.
+
 > Вынесено из CLAUDE.md (2026-10-25) без изменений текста; перекрёстные ссылки «см. «Раздел»» ищи по заголовкам в `docs/Reference/`. Индекс — в CLAUDE.md.
 
 ## Физика сущностей (шаг 4.2, Assets/Scripts/Dynamics, namespace RTXMnesia.Dynamics)

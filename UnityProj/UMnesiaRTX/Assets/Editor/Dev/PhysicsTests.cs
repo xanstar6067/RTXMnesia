@@ -1,4 +1,7 @@
+using System.Linq;
 using RTXMnesia.Dynamics;
+using RTXMnesia.Hpl;
+using RTXMnesia.ScriptApi;
 using RTXMnesia.Importer;
 using RTXMnesia.World;
 using UnityEditor.SceneManagement;
@@ -13,6 +16,50 @@ namespace RTXMnesia.EditorDev
     /// </summary>
     public static class PhysicsTests
     {
+        public static void CheckDrawers()
+        {
+            if (!Application.isBatchMode) throw new System.InvalidOperationException("Batch only");
+            AudioListener.volume = 0f;
+            var mode = Physics.simulationMode;
+            try
+            {
+                Physics.simulationMode = SimulationMode.Script;
+                foreach (var (scene, count) in new[] { ("03_archives", 5), ("10_daniels_room", 1), ("11_study", 1) })
+                {
+                    EditorSceneManager.OpenScene($"Assets/AmnesiaImported/Levels/maps/main/ch01/{scene}.unity");
+                    var map = Object.FindAnyObjectByType<HplMap>();
+                    map.runScript = false;
+                    map.Build();
+                    var chests = map.Entities.OfType<HplProp>().Where(p =>
+                        System.IO.Path.GetFileName(p.Component.file) == "chest_of_drawers_nice.ent").ToArray();
+                    if (chests.Length != count || chests.Any(p => p.Joints.Count != 3 ||
+                        p.Joints.Any(j => !j.Child.CollideCharacter || !j.Child.Data.collideCharacter)))
+                        throw new System.Exception($"{scene}: unexpected drawer count or collision flags ({chests.Length} chests)");
+                    if (scene != "03_archives") continue;
+                    var chest = chests.Single(p => p.Name == "chest_of_drawers_nice_3");
+                    Physics.SyncTransforms();
+                    for (int i = 0; i < 20; i++)
+                    {
+                        foreach (var joint in chest.Joints) joint.Child.LinearVelocity = joint.PinDir;
+                        map.PhysicsWorld.Step(Time.fixedDeltaTime);
+                    }
+                    Physics.SyncTransforms();
+                    var probe = new GameObject("Character probe").AddComponent<CapsuleCollider>();
+                    foreach (var joint in chest.Joints)
+                    {
+                        bool hit = false;
+                        HplPhysics.CheckShapeWorldCollision(probe, joint.Child.Colliders[0].bounds.center,
+                            Quaternion.identity, probe.bounds.extents, out _, (other, normal, depth) =>
+                                hit |= joint.Child.Colliders.Contains(other));
+                        if (!hit || joint.GetDistance() < 0.1f)
+                            throw new System.Exception($"Drawer travel {joint.GetDistance()}, contact {hit}");
+                    }
+                }
+                Debug.Log("PASS: 21 drawer flags and 3 moving drawer contacts");
+            }
+            finally { Physics.simulationMode = mode; }
+        }
+
         public static void RunBatch()
         {
             var log = new ImportLog();

@@ -161,8 +161,9 @@ namespace RTXMnesia.World
                 _uvs.Add(HplSpace.Uv(uv3));
 
                 int baseIndex = segments * 4;
-                _indices.Add(baseIndex); _indices.Add(baseIndex + 1); _indices.Add(baseIndex + 2);
-                _indices.Add(baseIndex + 2); _indices.Add(baseIndex + 3); _indices.Add(baseIndex);
+                // Mirroring X reverses winding. Keep the geometric normal aligned with -forward.
+                _indices.Add(baseIndex); _indices.Add(baseIndex + 2); _indices.Add(baseIndex + 1);
+                _indices.Add(baseIndex + 2); _indices.Add(baseIndex); _indices.Add(baseIndex + 3);
                 segments++;
                 prev = pos;
             }
@@ -177,8 +178,7 @@ namespace RTXMnesia.World
             _mesh.SetTriangles(_indices, 0, true);
         }
 
-        // The X mirror keeps the triangles front facing (HPL2 counter-clockwise → Unity clockwise); the bitangent
-        // (normal × tangent) then points up the rope, the way v grows.
+        // The bitangent (normal × tangent) points up the rope, the way v grows.
         void AddVertex(Vector3 hplPos, Vector3 hplNormal, Vector3 hplTangent)
         {
             _vertices.Add(HplSpace.Position(hplPos));

@@ -27,6 +27,60 @@ namespace RTXMnesia.EditorDev
     /// </summary>
     public static class RopeStickySlimeTests
     {
+        public static void CheckAllRopeMeshes()
+        {
+            int total = 0;
+            var mode = Physics.simulationMode;
+            Physics.simulationMode = SimulationMode.Script;
+            try
+            {
+                foreach (string path in Directory.EnumerateFiles(Path.Combine(AmnesiaPaths.SourceRoot, "maps"), "*.map", SearchOption.AllDirectories))
+                {
+                    int count = File.ReadLines(path).Count(line => line.Contains("AreaType=\"Rope\""));
+                    if (count == 0) continue;
+                    HplGame.Reset();
+                    var (map, _) = Open(path);
+                    Step(map, 0.1f);
+                    if (map.Ropes.Count != count) throw new InvalidOperationException($"{path}: expected {count}, found {map.Ropes.Count}");
+                    foreach (var rope in map.Ropes)
+                    {
+                        var graphics = rope.Graphics;
+                        if (graphics == null || !graphics.GameObject.GetComponent<MeshRenderer>().sharedMaterial)
+                            throw new InvalidOperationException($"{path}: {rope.Name} missing graphics or material");
+                        foreach (var direction in new[] { Vector3.forward, Vector3.back, Vector3.right, Vector3.left })
+                            CheckFacing(graphics, direction);
+                    }
+                    Debug.Log($"Rope meshes: {path} ({count})");
+                    total += count;
+                }
+                if (total == 0) throw new InvalidOperationException("No rope areas found");
+                Debug.Log($"PASS: {total} rope meshes");
+            }
+            finally
+            {
+                Physics.simulationMode = mode;
+                HplGame.Reset();
+            }
+        }
+
+        static void CheckFacing(HplRopeGraphics graphics, Vector3 direction)
+        {
+            graphics.Build(direction);
+            var mesh = graphics.GameObject.GetComponent<MeshFilter>().sharedMesh;
+            var vertices = mesh.vertices;
+            var indices = mesh.triangles;
+            var normals = mesh.normals;
+            if (indices.Length == 0) throw new InvalidOperationException($"{mesh.name}: empty rope mesh");
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                int a = indices[i];
+                Vector3 face = Vector3.Cross(vertices[indices[i + 1]] - vertices[a], vertices[indices[i + 2]] - vertices[a]);
+                if (face.sqrMagnitude == 0f) continue; // Edge-on segment.
+                if (Vector3.Dot(face, direction) >= 0f || Vector3.Dot(face, normals[a]) <= 0f)
+                    throw new InvalidOperationException($"{mesh.name}: back-facing triangle {i / 3} for {direction}");
+            }
+        }
+
         [MenuItem("Tools/RTXMnesia/Tests/Ropes, sticky areas, slime")]
         public static void RunBatch()
         {
@@ -120,7 +174,7 @@ namespace RTXMnesia.EditorDev
             check(Vector3.Distance(end, attach) < 0.2f, $"the pulley hangs at the rope's end ({Vector3.Distance(end, attach):0.000} m)");
             int expected2 = 2 + (int)(rope1.Physics.TotalLength / 0.2f + 0.999999f) - 1;
             check(rope1.Physics.Particles.Count == expected2, $"particles follow the length ({rope1.Physics.Particles.Count})");
-            rope1.Graphics.Build(Vector3.forward);
+            CheckFacing(rope1.Graphics, Vector3.forward);
             var mesh = rope1.Graphics.GameObject.GetComponent<MeshFilter>().sharedMesh;
             check(rope1.Graphics.SegmentCount == rope1.Physics.Particles.Count - 1 && mesh.vertexCount == 4 * rope1.Graphics.SegmentCount,
                   $"one quad per segment ({rope1.Graphics.SegmentCount} segments, {mesh.vertexCount} vertices)");
