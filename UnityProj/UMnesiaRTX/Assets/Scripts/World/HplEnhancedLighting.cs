@@ -71,7 +71,6 @@ namespace RTXMnesia.World
         [Serializable]
         sealed class Overlay
         {
-            public string[] shadowPlanes;
             public Entry[] lights;
             public Entry[] add;
         }
@@ -310,6 +309,33 @@ namespace RTXMnesia.World
             }
         }
 
+        // CastShadows=false is common even on solid ceilings. Plane names repeat within a map.
+        // Use the imported +Y normal and known solid finishes, never fog caps, halos or painted openings.
+        internal static bool SolidCeiling(MeshRenderer renderer, Transform planes, Transform statics)
+        {
+            var t = renderer.transform;
+            if (planes && t.parent == planes)
+            {
+                // Include sloping ceilings (e.g. Plane_12 in 28_inner_sanctum), up to 45 degrees.
+                if (t.up.y > -0.707107f || !renderer.sharedMaterial) return false;
+                var surface = HplEnhancedRelief.SurfaceMaterial(renderer.sharedMaterial);
+                var material = HplEnhancedTextures.ClassicMaterial(surface);
+                return material.name is "castlebase_ceiling" or "castlebase_ceiling02" or "castlebase_ceiling03"
+                    or "castlebase_floor_emblem" or "dungeonbase_wall_cobwebs_tileable"
+                    or "castlebase_ceiling_worn" or "mansionbase_ceiling" or "mansionbase_ceiling_wood"
+                    or "ceiling_rough" or "cellarbase_wood_floor" or "cellarbase_floor_alt"
+                    or "dungeonbase" or "dungeonbase_wall_tileable" or "dungeonbase_floor"
+                    or "dungeonbase_lab_wall" or "cisternentr_wall_tile" or "machine_metal_sheets";
+            }
+            // Vaults cast from their actual triangles, leaving cracks and shafts open.
+            if (!statics || !t.IsChildOf(statics)) return false;
+            var model = renderer.GetComponentInParent<AmnesiaModel>(true);
+            string file = model ? model.file : null;
+            return !string.IsNullOrEmpty(file) && file.Contains("/ceiling/", StringComparison.OrdinalIgnoreCase)
+                && !file.Contains("window", StringComparison.OrdinalIgnoreCase)
+                && !file.Contains("/welder", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// Rules for every map, before its overlay (which can change their result per light):
         /// lamps — HPL2 puts the light of most lamps away from the flame (a candlestick 0.4 m to the side, a wall torch
@@ -325,22 +351,15 @@ namespace RTXMnesia.World
         {
             // HPL2's level geometry is one-sided: a single plane or relief seen by a lamp from behind cast no shadow
             // map. Both sides cast (the thin walls themselves are handled by the lamps' bias, see ShadowNormalBias).
+            var planes = s_map.transform.Find("Primitives");
+            var statics = s_map.transform.Find("StaticObjects");
             foreach (var r in s_map.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (r.shadowCastingMode != ShadowCastingMode.On) continue;
+                if (r.shadowCastingMode != ShadowCastingMode.On &&
+                    (r.shadowCastingMode != ShadowCastingMode.Off || !SolidCeiling(r, planes, statics))) continue;
                 s_casters.Add((r, r.shadowCastingMode));
                 r.shadowCastingMode = ShadowCastingMode.TwoSided;
             }
-            // Some solid ceilings were authored without shadows before the exterior sky lights existed.
-            if (s_overlay.shadowPlanes != null)
-                foreach (string plane in s_overlay.shadowPlanes)
-                {
-                    var renderer = s_map.transform.Find("Primitives/" + plane)?.GetComponent<MeshRenderer>();
-                    if (!renderer) { Warn($"no shadow plane '{plane}' in the map"); continue; }
-                    if (renderer.shadowCastingMode != ShadowCastingMode.Off) continue;
-                    s_casters.Add((renderer, renderer.shadowCastingMode));
-                    renderer.shadowCastingMode = ShadowCastingMode.TwoSided;
-                }
             foreach (var entity in s_map.GetComponentsInChildren<AmnesiaEntity>(true))
             {
                 if (entity.entityType != "Lamp") continue;

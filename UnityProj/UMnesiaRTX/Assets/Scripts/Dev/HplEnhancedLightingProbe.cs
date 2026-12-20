@@ -25,6 +25,36 @@ namespace RTXMnesia.Dev
     {
         static readonly Dictionary<string, Color32[]> s_pixels = new();
         public const string ExitCodeKey = "RTXMnesia.EnhancedLightingPreview.ExitCode";
+
+        // Read the imported scenes, including prefab overrides. No Play mode or scene saves.
+        public static void AuditCeilings()
+        {
+            AudioListener.volume = 0f;
+            int maps = 0, changed = 0, planes = 0, meshes = 0;
+            foreach (string campaign in new[] { "main", "ptest" })
+            foreach (string path in Directory.GetFiles("Assets/AmnesiaImported/Levels/maps/" + campaign, "*.unity", SearchOption.AllDirectories))
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path.Replace('\\', '/'));
+                var map = FindAnyObjectByType<HplMap>();
+                if (!map) throw new InvalidOperationException("No map in " + path);
+                var primitives = map.transform.Find("Primitives");
+                var statics = map.transform.Find("StaticObjects");
+                int p = 0, m = 0;
+                foreach (var r in map.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (r.shadowCastingMode != ShadowCastingMode.Off || !HplEnhancedLighting.SolidCeiling(r, primitives, statics)) continue;
+                    if (r.transform.parent == primitives) p++;
+                    else m++;
+                }
+                Debug.Log($"[Ceilings] {map.mapFile} planes={p} meshes={m}");
+                maps++;
+                if (p + m > 0) changed++;
+                planes += p;
+                meshes += m;
+            }
+            Debug.Log($"[Ceilings] Total {changed}/{maps} maps, {planes} planes, {meshes} mesh renderers");
+        }
+
         /// <summary>"name:fx fy fz tx ty tz[|mode,mode];..." — feet and target in HPL2 coordinates, optionally the view's own modes.</summary>
         public string views;
         /// <summary>
@@ -777,6 +807,13 @@ namespace RTXMnesia.Dev
             classic.lightingSet = 0;
             classic.ssgi = 0;
             HplGraphics.Apply(classic);
+            var root = HplMap.Current.transform;
+            var planes = root.Find("Primitives");
+            var statics = root.Find("StaticObjects");
+            var ceilings = new List<MeshRenderer>();
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+                if (r.shadowCastingMode == ShadowCastingMode.Off && HplEnhancedLighting.SolidCeiling(r, planes, statics))
+                    ceilings.Add(r);
             var originals = new List<(AmnesiaLight data, Vector3 position, Quaternion rotation,
                 float intensity, float range, Color color, bool shadows)>();
             foreach (var data in AmnesiaLight.All)
@@ -800,7 +837,11 @@ namespace RTXMnesia.Dev
                 int added = HplEnhancedLighting.AddedLights;
                 HplEnhancedLighting.Refresh();
                 Require(HplEnhancedLighting.AddedLights == added, "added lights accumulate on refresh");
+                foreach (var r in ceilings)
+                    Require(r.shadowCastingMode == ShadowCastingMode.TwoSided, "missing ceiling shadow: " + r.name);
                 HplGraphics.Apply(classic);
+                foreach (var r in ceilings)
+                    Require(r.shadowCastingMode == ShadowCastingMode.Off, "classic ceiling not restored: " + r.name);
                 Require(!HplEnhancedLighting.Applied && HplEnhancedLighting.AddedLights == 0 &&
                     HplEnhancedLighting.ChangedLights == 0 && HplEnhancedLighting.WaxCandles == 0,
                     "enhanced objects remain in classic mode");
@@ -816,7 +857,7 @@ namespace RTXMnesia.Dev
                         "classic state not restored: " + o.data.name);
                 }
             }
-            string line = $"Switch verification PASS: {originals.Count} original lights restored over 3 cycles (RTGI, raster, RT without GI); refresh does not accumulate lights.";
+            string line = $"Switch verification PASS: {originals.Count} original lights and {ceilings.Count} ceiling renderers restored over 3 cycles (RTGI, raster, RT without GI); refresh does not accumulate lights.";
             report.AppendLine(line);
             Debug.Log("[EnhancedLighting] " + line);
         }

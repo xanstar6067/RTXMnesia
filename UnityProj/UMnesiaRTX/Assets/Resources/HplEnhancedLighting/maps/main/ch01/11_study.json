@@ -1,5 +1,4 @@
 {
-  "shadowPlanes": ["Plane_7", "Plane_8"],
   "lights": [
     {"name": "SpotLight_1", "intensity": "0", "note": "Legacy window/moon cone replaced by area light at the actual glass or open balcony sky. Retain the original pose, colour, shadow flag and gameplay frustum."},
     {"name": "SpotLight_2", "intensity": "0", "note": "Legacy window/moon cone replaced by area light at the actual glass or open balcony sky. Retain the original pose, colour, shadow flag and gameplay frustum."},
