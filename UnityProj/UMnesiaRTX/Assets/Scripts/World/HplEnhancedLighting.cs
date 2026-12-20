@@ -71,6 +71,7 @@ namespace RTXMnesia.World
         [Serializable]
         sealed class Overlay
         {
+            public string[] shadowPlanes;
             public Entry[] lights;
             public Entry[] add;
         }
@@ -330,6 +331,16 @@ namespace RTXMnesia.World
                 s_casters.Add((r, r.shadowCastingMode));
                 r.shadowCastingMode = ShadowCastingMode.TwoSided;
             }
+            // Some solid ceilings were authored without shadows before the exterior sky lights existed.
+            if (s_overlay.shadowPlanes != null)
+                foreach (string plane in s_overlay.shadowPlanes)
+                {
+                    var renderer = s_map.transform.Find("Primitives/" + plane)?.GetComponent<MeshRenderer>();
+                    if (!renderer) { Warn($"no shadow plane '{plane}' in the map"); continue; }
+                    if (renderer.shadowCastingMode != ShadowCastingMode.Off) continue;
+                    s_casters.Add((renderer, renderer.shadowCastingMode));
+                    renderer.shadowCastingMode = ShadowCastingMode.TwoSided;
+                }
             foreach (var entity in s_map.GetComponentsInChildren<AmnesiaEntity>(true))
             {
                 if (entity.entityType != "Lamp") continue;

@@ -1413,6 +1413,13 @@ namespace RTXMnesia.Dev
                         HplGraphics.Apply(settings);
                         yield return null;
                         yield return null; // Follow components have started and evaluated their source colours.
+                        foreach (string ceiling in new[] { "Plane_7", "Plane_8" })
+                        {
+                            var renderer = map.transform.Find("Primitives/" + ceiling)?.GetComponent<MeshRenderer>();
+                            var casting = mode == 3 ? ShadowCastingMode.Off : ShadowCastingMode.TwoSided;
+                            if (!renderer || renderer.shadowCastingMode != casting)
+                                throw new InvalidOperationException($"Study: expected {casting} shadows on {ceiling}");
+                        }
                         foreach (var e in expected)
                             if (e.light.CurrentColor != e.color || e.light.CurrentRadius != e.radius ||
                                 Mathf.Abs(e.light.LightLevelAt(e.sample, 0f) - e.level) > 1e-5f ||
