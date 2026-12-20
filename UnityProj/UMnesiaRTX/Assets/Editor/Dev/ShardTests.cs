@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using RTXMnesia.Player;
 using RTXMnesia.Props;
 using RTXMnesia.Save;
 using RTXMnesia.ScriptApi;
@@ -68,18 +69,58 @@ namespace RTXMnesia.EditorDev
             finally { Physics.simulationMode = mode; }
         }
 
-        static HplMap Open(string scene)
+        static HplMap Open(string scene, bool initPlayer = false)
         {
             EditorSceneManager.OpenScene($"Assets/AmnesiaImported/Levels/maps/main/ch01/{scene}.unity");
+            if (initPlayer)
+            {
+                var player = UnityEngine.Object.FindAnyObjectByType<AmnesiaPlayer>();
+                player.readDevices = false;
+                Physics.SyncTransforms();
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic;
+                typeof(AmnesiaPlayer).GetMethod("Awake", flags).Invoke(player, null);
+                typeof(AmnesiaPlayer).GetMethod("Start", flags).Invoke(player, null);
+            }
             var map = UnityEngine.Object.FindAnyObjectByType<HplMap>();
             map.runScript = false;
             map.Build();
             return map;
         }
 
+        static void Grab(HplMap map, PropObject prop, float dt)
+        {
+            var player = map.player;
+            var target = prop.PhysicsBodies.SelectMany(b => b.Colliders)
+                .OrderByDescending(c => c.bounds.max.y).First().bounds.center;
+            player.PlaceAt(new Vector3(target.x, 100, target.z - 0.8f), 0);
+            var delta = target - player.LogicCameraPosition;
+            player.AddPitch(Mathf.Atan2(delta.y, delta.z) * 0.5f);
+            player.States.Current.Update(dt);
+            var body = player.BodyInFocus;
+            if (player.EntityInFocus != prop || body == null || !body.Rigidbody.IsSleeping())
+                throw new Exception("No sleeping fragment in focus: " + prop.Name);
+            float mass = body.Mass, y = body.Position.y;
+            player.States.Current.OnDoAction(PlayerAction.Interact, true);
+            if (player.States.CurrentType != PlayerStateType.InteractGrab || PlayerStateVars.InteractBody != body ||
+                prop.PhysicsBodies.Any(b => b != body && !b.Gravity))
+                throw new Exception("Wrong fragment grabbed: " + prop.Name);
+            for (int i = 0; i < 40; ++i)
+            {
+                player.AddPitch(0.01f);
+                player.States.Current.PostUpdate(dt);
+                map.PhysicsWorld.Step(dt);
+            }
+            if (body.Position.y < y + 0.15f || player.States.CurrentType != PlayerStateType.InteractGrab)
+                throw new Exception("Could not lift: " + prop.Name);
+            player.States.Current.OnDoAction(PlayerAction.Interact, false);
+            if (!body.Gravity || !Mathf.Approximately(body.Mass, mass)) throw new Exception("Release: " + prop.Name);
+            Debug.Log("Shard grab passed: " + prop.Name);
+        }
+
         static void Sweep(string scene, string source, params string[] names)
         {
-            var map = Open(scene);
+            var map = Open(scene, true);
             var floor = new GameObject("Floor").AddComponent<BoxCollider>();
             floor.size = new Vector3(20, 1, 6);
             floor.transform.position = new Vector3(0, 99.5f, 0);
@@ -101,6 +142,8 @@ namespace RTXMnesia.EditorDev
             foreach (var prop in props)
                 if (map.IsDestroyPending(prop)) throw new Exception("Debris expired: " + prop.Name);
             map.DestroyPendingEntitiesNow();
+            foreach (var prop in props) Grab(map, prop, dt);
+            for (float t = 0; t < 8; t += dt) map.PhysicsWorld.Step(dt);
             var start = props.SelectMany(p => p.PhysicsBodies).ToDictionary(b => b, b => b.Position);
             Debug.Log($"Debris asleep before sweep: {start.Keys.Count(b => b.Rigidbody.IsSleeping())}/{start.Count}");
             for (float t = 0; t < 4; t += dt)
@@ -142,6 +185,8 @@ namespace RTXMnesia.EditorDev
                 foreach (var pair in bodies)
                 {
                     var prop = map.Entities.OfType<PropObject>().Single(p => p.Name == pair.Key);
+                    if (prop.PhysicsBodies.Any(b => !b.IsStatic && !prop.CanInteract(b)))
+                        throw new Exception($"Cannot grab {pair.Key} after {mode}");
                     if (prop.PhysicsBodies.Count != pair.Value.Length) throw new Exception(pair.Key);
                     for (int i = 0; i < pair.Value.Length; ++i)
                     {

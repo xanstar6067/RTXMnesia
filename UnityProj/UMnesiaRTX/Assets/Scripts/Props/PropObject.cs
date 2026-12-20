@@ -17,7 +17,8 @@ namespace RTXMnesia.Props
     {
         public enum ObjectType { Static, Grab, Push, Slide }
 
-        public ObjectType ObjType { get; private set; } = ObjectType.Grab;
+        // Derived from the template, so saves made before debris was grabbable cannot restore Static.
+        public ObjectType ObjType { get; }
 
         readonly InteractDataGrab _grab = new();
         readonly InteractDataPush _push = new();
@@ -52,6 +53,7 @@ namespace RTXMnesia.Props
 
         public PropObject(AmnesiaEntity entity) : base(entity, HplEntityType.Prop)
         {
+            ObjType = GetObjectType(SubType);
             // Readonly so old saves cannot restore the original timeout on persistent shards.
             _lifeLength = VarFloat("LifeLength", 0f);
             if (_lifeLength <= 0f) return;
@@ -64,6 +66,7 @@ namespace RTXMnesia.Props
             {
                 _persistentDebris = true;
                 _lifeLength = 0f;
+                ObjType = ObjectType.Grab;
             }
         }
 
@@ -75,7 +78,6 @@ namespace RTXMnesia.Props
 
         protected override void LoadVariables()
         {
-            ObjType = GetObjectType(SubType);
             IsFood = VarBool("IsFood", false);
 
             _breakActive = VarBool("BreakActive", false);
@@ -187,7 +189,7 @@ namespace RTXMnesia.Props
 
         public override bool OnInteract(HplPhysicsBody body, Vector3 hplFocusPos)
         {
-            var interactBody = ExplicitMainBody ?? body;
+            var interactBody = _persistentDebris ? body : ExplicitMainBody ?? body;
             Map.DetachBodyFromStickyArea(body);
             var hud = Map.hud;
             switch (ObjType)
