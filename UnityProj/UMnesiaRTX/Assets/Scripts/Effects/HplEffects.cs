@@ -174,6 +174,7 @@ namespace RTXMnesia.Effects
                 imageTrail = Save.HplFieldBag.Capture(ImageTrail, typeof(Effect)),
                 sepia = Save.HplFieldBag.Capture(Sepia, typeof(Effect)),
                 radialBlur = Save.HplFieldBag.Capture(RadialBlur, typeof(Effect)),
+                emotionFlash = EmotionFlash.Active ? Save.HplFieldBag.Capture(EmotionFlash, typeof(Effect)) : new(),
             };
             PlayVoice.Save(save);
             if (Map != null && Map.sound != null)
@@ -192,6 +193,7 @@ namespace RTXMnesia.Effects
             Save.HplFieldBag.Restore(ImageTrail, typeof(Effect), save.imageTrail);
             Save.HplFieldBag.Restore(Sepia, typeof(Effect), save.sepia);
             Save.HplFieldBag.Restore(RadialBlur, typeof(Effect), save.radialBlur);
+            EmotionFlash.Restore(save.emotionFlash);
             PlayVoice.Load(save);
             if (Map != null && Map.sound != null)
             {
@@ -470,6 +472,8 @@ namespace RTXMnesia.Effects
         /// <summary>cLuxEffect_RadialBlur: size fades like <see cref="AmountEffect"/>; blur starts at a distance from the center.</summary>
         public sealed class RadialBlurEffect : Effect
         {
+            internal bool Matches(float goal, float speed, float start) =>
+                _goal == goal && _speed == speed && StartDist == start;
             public float Size, StartDist;
             float _goal, _speed;
 
@@ -841,6 +845,7 @@ namespace RTXMnesia.Effects
 
         public sealed class EmotionFlashEffect : Effect
         {
+            const float Zoom = 0.5f, ZoomSpeed = 0.5f, Blur = 0.15f, BlurSpeed = 3f, BlurStart = 0.6f;
             public float Alpha, TextAlpha;
             public string Text = "";
             int _step;
@@ -857,14 +862,35 @@ namespace RTXMnesia.Effects
                 TextAlpha = 0f;
                 Handler.SetPlayerIsPaused(true);
                 var player = Handler.Map.player;
-                if (player != null) player.FadeFOVMulTo(0.5f, 0.5f);
-                Handler.RadialBlur.FadeTo(0.15f, 3f);
-                Handler.RadialBlur.SetBlurStartDist(0.6f);
+                if (player != null) player.FadeFOVMulTo(Zoom, ZoomSpeed);
+                Handler.RadialBlur.FadeTo(Blur, BlurSpeed);
+                Handler.RadialBlur.SetBlurStartDist(BlurStart);
                 // Disable enemies
                 Handler.Map?.BroadcastEnemyMessage(Enemies.EnemyMessage.Reset, false, Vector3.zero, 0f);
             }
 
-            /// <summary>Any action key skips the text (DoAction).</summary>
+            public void Restore(List<Save.SavedField> fields)
+            {
+                Active = false;
+                Save.HplFieldBag.Restore(this, typeof(Effect), fields);
+                if (Active && _step < 2) Handler.SetPlayerIsPaused(true);
+                // Older saves kept the input lock, zoom and blur but lost the timer that releases them.
+                var player = Handler.Map.player;
+                if ((fields == null || fields.Count == 0) && player != null && !player.active && player.HasFovTarget(Zoom, ZoomSpeed)
+                    && Handler.RadialBlur.Matches(Blur, BlurSpeed, BlurStart))
+                    FinishReading();
+            }
+
+            void FinishReading()
+            {
+                var player = Handler.Map.player;
+                if (player != null) player.FadeFOVMulTo(1f, 0.33f);
+                Handler.SetPlayerIsPaused(false);
+                Handler.RadialBlur.FadeTo(0f, 1f);
+                _step = 2;
+            }
+
+            /// <summary>Interact or attack skips the text (DoAction).</summary>
             public void Skip()
             {
                 if (_step == 1) _textTime = 0f;
@@ -885,14 +911,7 @@ namespace RTXMnesia.Effects
                     case 1:
                         TextAlpha = Mathf.Min(1f, TextAlpha + timeStep * 3f);
                         _textTime -= timeStep;
-                        if (_textTime < 0f)
-                        {
-                            var player = Handler.Map.player;
-                            if (player != null) player.FadeFOVMulTo(1f, 0.33f);
-                            Handler.SetPlayerIsPaused(false);
-                            Handler.RadialBlur.FadeTo(0f, 1f);
-                            _step = 2;
-                        }
+                        if (_textTime < 0f) FinishReading();
                         break;
                     case 2:
                         TextAlpha = Mathf.Max(0f, TextAlpha - timeStep);

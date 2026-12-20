@@ -17,7 +17,21 @@ namespace RTXMnesia.Importer
         public void OnProcessScene(Scene scene, BuildReport report)
         {
             foreach (var root in scene.GetRootGameObjects())
-                foreach (var renderer in root.GetComponentsInChildren<Renderer>(true)) HplRayTracing.Exclude(renderer);
+                foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    // Several trail_floor01 instances have Scale="1 0 2". Static batching transforms
+                    // normals by the inverse transpose, undefined at zero scale. All vertices lie on Y=0.
+                    var instance = renderer.transform.parent;
+                    if (instance != null && instance.localScale.y == 0f &&
+                        instance.name.StartsWith("trail_floor01_", System.StringComparison.Ordinal) &&
+                        renderer.sharedMaterial != null && renderer.sharedMaterial.name == "trail_amnesia_floor")
+                    {
+                        var scale = instance.localScale;
+                        scale.y = 1f;
+                        instance.localScale = scale;
+                    }
+                    HplRayTracing.Exclude(renderer);
+                }
         }
     }
 }

@@ -359,6 +359,7 @@ namespace RTXMnesia.Save
     [Serializable]
     public sealed class EffectsSave
     {
+        public List<SavedField> emotionFlash;
         public List<SavedField> fade = new(), flash = new(), imageTrail = new(), sepia = new(), radialBlur = new();
         public bool voiceActive;
         public string voiceOverCallback = "";

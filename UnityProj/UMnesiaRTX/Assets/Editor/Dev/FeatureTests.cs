@@ -174,6 +174,25 @@ namespace RTXMnesia.EditorDev
             stone.OnInteract(null, Vector3.zero);
             var flash = map.effects.EmotionFlash;
             check(flash.Active && flash.Text == hud.Translate("EmotionStone", "Alexander02"), $"the emotion flash with the stone's text \"{flash.Text}\"");
+            flash.Skip();
+            Step(map, 2.5f);
+            check(flash.TextAlpha > 0f && map.effects.PlayerIsPaused && !player.active, "opening click cannot skip the memory");
+            var saved = JsonUtility.FromJson<EffectsSave>(JsonUtility.ToJson(map.effects.CaptureSave()));
+            flash.Skip();
+            Step(map, 0.1f);
+            check(player.active && !map.effects.PlayerIsPaused, "skip releases the player");
+            map.effects.ApplySave(saved);
+            check(flash.Active && map.effects.PlayerIsPaused && !player.active, "loading resumes reading");
+            float zoom = player.FovMul;
+            flash.Skip();
+            Step(map, 3.5f);
+            check(player.active && !flash.Active && player.FovMul > zoom && map.effects.RadialBlur.Size == 0f,
+                  "skip after loading restores the camera");
+            stone.OnInteract(null, Vector3.zero);
+            Step(map, 2.5f);
+            saved.emotionFlash.Clear();
+            map.effects.ApplySave(saved);
+            check(player.active && !flash.Active && !map.effects.PlayerIsPaused, "legacy memory save releases the player");
         }
 
         // ================================================================== 02_entrance_hall: completion

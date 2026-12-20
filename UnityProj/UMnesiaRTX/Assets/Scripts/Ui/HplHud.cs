@@ -518,8 +518,9 @@ namespace RTXMnesia.Ui
         void RefreshCrosshair()
         {
             var player = _map != null ? _map.player : null;
+            bool reading = _map != null && _map.effects != null && _map.effects.EmotionFlash.Active;
             Texture2D texture = null;
-            if (player != null && player.States != null && player.showCrossHairIcons)
+            if (!reading && player != null && player.States != null && player.showCrossHairIcons)
             {
                 bool draw = showCrossHair || player.States.CurrentType == Player.PlayerStateType.UseItem;
                 if (!draw)
@@ -554,7 +555,7 @@ namespace RTXMnesia.Ui
 
             string focus = "";
             float alpha = 0f;
-            if (player != null)
+            if (!reading && player != null)
             {
                 focus = player.FocusText != "" ? player.FocusText : player.LastFocusText;
                 alpha = player.FocusTextAlpha;

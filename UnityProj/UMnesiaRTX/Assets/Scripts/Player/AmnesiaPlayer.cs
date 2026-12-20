@@ -80,6 +80,7 @@ namespace RTXMnesia.Player
         /// <summary>Camera roll in radians, script roll plus lean roll.</summary>
         public float Roll => _roll + _leanRoll;
         public float FovMul => _fovMul;
+        internal bool HasFovTarget(float goal, float speed) => _fovMulGoal == goal && _fovMulSpeed == speed;
         public float AspectMul => _aspectMul;
         public bool IsDead => health <= 0f;
 
@@ -510,6 +511,14 @@ namespace RTXMnesia.Player
                 held = default;
                 bool pressed = Pressed("Jump") || Pressed("Crouch") || Pressed("Interact") || Pressed("Attack");
                 if (pressed) Death?.OnPressButton();
+                return;
+            }
+            // LuxInputHandler::UpdateGameEffectInput also runs while the player is inactive.
+            var effects = ScriptApi.HplMap.Current?.effects;
+            if (effects != null && effects.PlayerIsPaused)
+            {
+                held = default;
+                if (Pressed("Interact") || Pressed("Attack")) effects.EmotionFlash.Skip();
                 return;
             }
             if (!active)
