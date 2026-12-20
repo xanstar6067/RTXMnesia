@@ -48,12 +48,13 @@ namespace RTXMnesia.Dynamics
         bool _staticMovement, _disableAfterSimulation;
         readonly int[] _layers;
 
-        public HplPhysicsBody(HplPhysicsWorld world, string name, AmnesiaBody data, HplSurfaces surfaces, bool interpolate)
+        public HplPhysicsBody(HplPhysicsWorld world, string name, AmnesiaBody data, HplSurfaces surfaces, bool interpolate,
+            Collider[] fitted = null)
         {
             World = world;
             Name = name;
             Data = data;
-            Colliders = data.GetComponentsInChildren<Collider>(true);
+            Colliders = fitted ?? data.GetComponentsInChildren<Collider>(true);
             _layers = new int[Colliders.Length];
             for (int i = 0; i < Colliders.Length; i++) _layers[i] = Colliders[i].gameObject.layer;
             LoadLocalPosition = data.transform.localPosition;

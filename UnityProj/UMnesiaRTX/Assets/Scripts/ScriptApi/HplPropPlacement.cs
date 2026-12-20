@@ -28,6 +28,8 @@ namespace RTXMnesia.ScriptApi
             if (map == "01_cells" && name == "roof_mount_1")
                 foreach (var part in entity.GetComponentsInChildren<AmnesiaBody>(true))
                     if (part.name == "Body_3") part.mass = 0f;
+            if (map == "01_old_archives" && name == "plate_broken_1" && entity.Find("Body_5") is Transform shard)
+                shard.position += Vector3.up * 0.045f;
             // These leaning books are too tall to fit between the two shelves and their neighbours.
             // Keep the mesh and the collision box together, with the original slope.
             float scale = (map, name) switch
@@ -58,6 +60,9 @@ namespace RTXMnesia.ScriptApi
                 ("01_old_archives", "funnel_1") => new(0, 0.015f, 0),
                 ("01_old_archives", "arabic_statue_1") => new(-0.187f, 0.032f, -0.05f),
                 ("05_wine_cellar", "wine01_23" or "wine01_25") => new(0, 0.012f, -0.07f),
+                ("05_wine_cellar", "big_rock_3") => new(-0.5f, 0.45f, 0.9f),
+                ("18_cistern", "stone_med01_brown_3") => new(0.65f, 1.35f, -0.25f),
+                ("22_torture_chancel", "cogwheel_small_broken01_4") => new(0, 0.24f, 0),
                 // Centre the loop around the beam, with the three loose links clear of its side.
                 ("05_wine_cellar", "chain_beam_3" or "chain_beam_4" or "chain_beam_5") => new(0, 0, 0.18f),
                 ("05_wine_cellar", "chain_beam_6" or "chain_beam_7") => new(0, 0, -0.18f),

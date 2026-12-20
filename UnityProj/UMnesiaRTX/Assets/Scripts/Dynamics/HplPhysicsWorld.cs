@@ -53,20 +53,22 @@ namespace RTXMnesia.Dynamics
         public List<HplPhysicsBody> AddEntity(Transform entity, HplSurfaces surfaces, bool interpolate)
         {
             var created = new List<HplPhysicsBody>();
+            entity.TryGetComponent<AmnesiaEntity>(out var source);
+            var joints = entity.GetComponentsInChildren<AmnesiaJoint>(true);
             foreach (var data in entity.GetComponentsInChildren<AmnesiaBody>(true))
             {
                 if (_byData.ContainsKey(data)) continue;
-                if (entity.TryGetComponent<AmnesiaEntity>(out var source) &&
-                    source.file == "entities/lab/funnel/funnel.ent")
+                if (source != null && source.file == "entities/lab/funnel/funnel.ent")
                     AlignFunnelColliders(data);
-                var body = new HplPhysicsBody(this, entity.name + "_" + data.name, data, surfaces, interpolate);
+                var fitted = source != null ? HplSolidPropCollision.Fit(data, source.file, joints) : null;
+                var body = new HplPhysicsBody(this, entity.name + "_" + data.name, data, surfaces, interpolate, fitted);
                 Bodies.Add(body);
                 _byRigidbody[body.Rigidbody] = body;
                 _byData[data] = body;
                 created.Add(body);
                 UpdateCharacterCollision(body);
             }
-            foreach (var data in entity.GetComponentsInChildren<AmnesiaJoint>(true))
+            foreach (var data in joints)
             {
                 if (data.childBody == null || !_byData.TryGetValue(data.childBody, out var child)) continue;
                 HplPhysicsBody parent = null;
