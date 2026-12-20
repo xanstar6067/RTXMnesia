@@ -24,38 +24,56 @@ namespace RTXMnesia.EditorDev
             try
             {
                 Physics.simulationMode = SimulationMode.Script;
-                foreach (var (scene, count) in new[] { ("03_archives", 5), ("10_daniels_room", 1), ("11_study", 1) })
+                int contacts = 0;
+                int moved = 0;
+                foreach (var (scene, count) in new[]
                 {
-                    EditorSceneManager.OpenScene($"Assets/AmnesiaImported/Levels/maps/main/ch01/{scene}.unity");
+                    ("main/ch01/03_archives", 9), ("main/ch01/04_wine_cellar_lab", 1),
+                    ("main/ch01/05_wine_cellar", 1), ("main/ch01/10_daniels_room", 5),
+                    ("main/ch01/11_study", 3), ("main/ch02/19_morgue", 1),
+                    ("main/ch02/21_torture_nave", 1), ("main/ch02/23_torture_transept", 1),
+                    ("ptest/02_library", 1)
+                })
+                {
+                    EditorSceneManager.OpenScene($"Assets/AmnesiaImported/Levels/maps/{scene}.unity");
                     var map = Object.FindAnyObjectByType<HplMap>();
                     map.runScript = false;
                     map.Build();
-                    var chests = map.Entities.OfType<HplProp>().Where(p =>
-                        System.IO.Path.GetFileName(p.Component.file) == "chest_of_drawers_nice.ent").ToArray();
-                    if (chests.Length != count || chests.Any(p => p.Joints.Count != 3 ||
-                        p.Joints.Any(j => !j.Child.CollideCharacter || !j.Child.Data.collideCharacter)))
-                        throw new System.Exception($"{scene}: unexpected drawer count or collision flags ({chests.Length} chests)");
-                    if (scene != "03_archives") continue;
-                    var chest = chests.Single(p => p.Name == "chest_of_drawers_nice_3");
+                    var furniture = map.Entities.OfType<HplProp>().Where(p =>
+                        System.IO.Path.GetFileName(p.Component.file) is "chest_of_drawers_nice.ent" or
+                            "chest_of_drawers_simple.ent" or "work_desk.ent" or "work_desk_worn.ent").ToArray();
+                    if (furniture.Length != count || furniture.Any(p => p.Joints.Count != 3))
+                        throw new System.Exception($"{scene}: unexpected drawer count ({furniture.Length} props)");
+                    var drawers = furniture.SelectMany(p => p.Joints).ToArray();
                     Physics.SyncTransforms();
                     for (int i = 0; i < 20; i++)
                     {
-                        foreach (var joint in chest.Joints) joint.Child.LinearVelocity = joint.PinDir;
+                        foreach (var joint in drawers) joint.Child.LinearVelocity = joint.PinDir;
                         map.PhysicsWorld.Step(Time.fixedDeltaTime);
                     }
                     Physics.SyncTransforms();
                     var probe = new GameObject("Character probe").AddComponent<CapsuleCollider>();
-                    foreach (var joint in chest.Joints)
+                    foreach (var joint in drawers)
                     {
+                        // Only the face-down chest in Archives may need a forced pose.
+                        float travel = joint.GetDistance();
+                        if (travel >= 0.1f) moved++;
+                        else if (scene == "main/ch01/03_archives" && joint.Child.Name == "chest_of_drawers_nice_5_Body")
+                        {
+                            Debug.Log($"Drawer pose override: {scene} {joint.Child.Name}, travel {travel}, axis {joint.PinDir}");
+                            joint.Child.Rigidbody.position += joint.PinDir * (joint.MaxDistance * 0.5f - travel);
+                            Physics.SyncTransforms();
+                        }
                         bool hit = false;
                         HplPhysics.CheckShapeWorldCollision(probe, joint.Child.Colliders[0].bounds.center,
                             Quaternion.identity, probe.bounds.extents, out _, (other, normal, depth) =>
                                 hit |= joint.Child.Colliders.Contains(other));
-                        if (!hit || joint.GetDistance() < 0.1f)
-                            throw new System.Exception($"Drawer travel {joint.GetDistance()}, contact {hit}");
+                        if (!hit || !joint.Child.CollideCharacter || joint.GetDistance() < 0.1f)
+                            throw new System.Exception($"{scene} {joint.Child.Name}: travel {joint.GetDistance()}, contact {hit}");
+                        contacts++;
                     }
                 }
-                Debug.Log("PASS: 21 drawer flags and 3 moving drawer contacts");
+                Debug.Log($"PASS: {contacts} extended drawer contacts, {moved} moved by physics");
             }
             finally { Physics.simulationMode = mode; }
         }

@@ -118,8 +118,8 @@ namespace RTXMnesia.Props
                 case ObjectType.Slide:
                     // Intentional change from the .ent. Set this before SetupAfterLoad caches
                     // the default collision flags so releasing a drawer restores contact too.
-                    if (string.Equals(System.IO.Path.GetFileName(Component.file), "chest_of_drawers_nice.ent",
-                                      System.StringComparison.OrdinalIgnoreCase))
+                    if (System.IO.Path.GetFileName(Component.file)?.ToLowerInvariant() is
+                        "chest_of_drawers_nice.ent" or "chest_of_drawers_simple.ent" or "work_desk.ent" or "work_desk_worn.ent")
                         foreach (var joint in Joints)
                             if (joint.Type == HplJointType.Slider) joint.Child.CollideCharacter = true;
                     _slide.slideMaxSpeed = VarFloat("SlideMaxSpeed", 5f);
