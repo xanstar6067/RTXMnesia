@@ -56,6 +56,9 @@ namespace RTXMnesia.Dynamics
             foreach (var data in entity.GetComponentsInChildren<AmnesiaBody>(true))
             {
                 if (_byData.ContainsKey(data)) continue;
+                if (entity.TryGetComponent<AmnesiaEntity>(out var source) &&
+                    source.file == "entities/lab/funnel/funnel.ent")
+                    AlignFunnelColliders(data);
                 var body = new HplPhysicsBody(this, entity.name + "_" + data.name, data, surfaces, interpolate);
                 Bodies.Add(body);
                 _byRigidbody[body.Rigidbody] = body;
@@ -71,6 +74,21 @@ namespace RTXMnesia.Dynamics
                 Joints.Add(new HplJoint(this, data, parent, child));
             }
             return created;
+        }
+
+        // funnel.ent repeats the entity-space cylinder poses in the body-relative fields.
+        // The body itself already turns local Y into Z. Keep the three original cylinders
+        // along the mesh's local Y, with the rim at the positive end and the stem at the negative.
+        static void AlignFunnelColliders(AmnesiaBody body)
+        {
+            var mesh = body.GetComponentInChildren<MeshFilter>(true).transform;
+            foreach (var cylinder in body.GetComponentsInChildren<MeshCollider>(true))
+            {
+                var t = cylinder.transform;
+                if (t.localRotation == mesh.localRotation) continue; // Already aligned, e.g. a clone.
+                var offset = mesh.localRotation * Vector3.up * t.localPosition.z;
+                t.SetLocalPositionAndRotation(mesh.localPosition + offset, mesh.localRotation);
+            }
         }
 
         /// <summary>Dev check only (PhysicsTests): false switches the joint-zero pose of <see cref="SetGameObjectActive"/> off.</summary>

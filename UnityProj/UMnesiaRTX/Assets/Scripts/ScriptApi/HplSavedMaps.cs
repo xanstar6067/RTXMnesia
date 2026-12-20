@@ -509,7 +509,7 @@ namespace RTXMnesia.ScriptApi
             {
                 var body = prop.PhysicsBodies[i];
                 var b = f.bodies[i];
-                if (HplPropPlacement.UseScenePose(map, level, prop.Name, body, b)) continue;
+                if (HplPropPlacement.RecoverPose(map, level, prop.Name, body, b)) continue;
                 body.SetPose(b.position, b.rotation);
                 body.LinearVelocity = b.linearVelocity;
                 body.AngularVelocity = b.angularVelocity;

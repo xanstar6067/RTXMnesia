@@ -12,6 +12,53 @@ namespace RTXMnesia.EditorDev
     // Measure authored contacts and contacts that survive settling. No level scripts or scene writes.
     public static class PropPlacementAudit
     {
+        // Check the rendered vertices against the support plane, independently of collider contacts.
+        public static void DropFunnel()
+        {
+            if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
+            AudioListener.volume = 0f;
+            var mode = Physics.simulationMode;
+            try
+            {
+                Physics.simulationMode = SimulationMode.Script;
+                HplGame.Reset();
+                EditorSceneManager.OpenScene("Assets/AmnesiaImported/Levels/maps/main/ch01/11_study.unity");
+                var map = UnityEngine.Object.FindAnyObjectByType<HplMap>();
+                map.runScript = false;
+                map.disableEnemyAI = true;
+                map.Build();
+                Physics.SyncTransforms();
+                var world = map.PhysicsWorld;
+                var body = world.Bodies.Single(b => b.Name == "funnel_1_Body");
+                var rb = body.Rigidbody;
+                var mesh = rb.GetComponentInChildren<MeshFilter>();
+                var vertices = mesh.sharedMesh.vertices;
+                var shelf = map.transform.Find("Entities/shelf_no_back_2/Body_1/Shape_8_box").GetComponent<BoxCollider>();
+                var top = shelf.bounds.center + Vector3.up * shelf.bounds.extents.y;
+                var floor = top + Vector3.forward;
+                if (!Physics.Raycast(floor, Vector3.down, out var hit, 2f, Physics.AllLayers, QueryTriggerInteraction.Ignore)
+                    || hit.normal.y < 0.999f || Mathf.Abs(hit.point.y) > 0.05f)
+                    throw new InvalidOperationException($"Expected flat floor, got {hit.collider} at {hit.point}");
+                int failures = 0;
+                foreach (var support in new[] { hit.point, top })
+                foreach (float angle in new[] { 0f, 90f, 145f, 180f })
+                {
+                    rb.position = support + Vector3.up * (support == top ? 0.3f : 1f);
+                    rb.rotation = Quaternion.AngleAxis(angle, Vector3.right);
+                    rb.linearVelocity = rb.angularVelocity = Vector3.zero;
+                    rb.WakeUp();
+                    Physics.SyncTransforms();
+                    for (int step = 0; step < 420; step++) world.Step(Time.fixedDeltaTime);
+                    Physics.SyncTransforms();
+                    float gap = (vertices.Min(v => mesh.transform.TransformPoint(v).y) - support.y) * 1000;
+                    Debug.Log($"Funnel drop: support {support}, angle {angle}, gap {gap:F2} mm, at {rb.position:F3}, asleep {rb.IsSleeping()}");
+                    if (Mathf.Abs(gap) > 5f || !rb.IsSleeping()) failures++;
+                }
+                if (failures != 0) throw new InvalidOperationException($"{failures} funnel drop failures");
+            }
+            finally { Physics.simulationMode = mode; }
+        }
+
         public static void RunBatch()
         {
             if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");

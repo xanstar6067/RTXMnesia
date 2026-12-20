@@ -118,8 +118,8 @@ namespace RTXMnesia.ScriptApi
         }
 
         // Old saves may be many kilometres below a one-sided floor, or still vibrating in the shelf.
-        // Keep the corrected scene pose only for the bad states, never for a prop carried elsewhere.
-        public static bool UseScenePose(HplMap map, string level, string name, HplPhysicsBody body, SavedBody saved)
+        // Return true when the saved pose and velocity should be skipped.
+        public static bool RecoverPose(HplMap map, string level, string name, HplPhysicsBody body, SavedBody saved)
         {
             if (level == "01_cells" && name == "roof_mount_1") return body.Data.name == "Body_3";
             if ((level, name) is ("11_study", "tome01_29") or ("12_storage", "wine01_11" or "wine01_12")
@@ -131,10 +131,11 @@ namespace RTXMnesia.ScriptApi
                 return delta.y < -0.04f && Mathf.Abs(delta.x) < 0.01f && Mathf.Abs(delta.z) < 0.01f;
             }
 
-            if (name != "funnel_1" || (saved.position - body.Position).sqrMagnitude > 0.25f * 0.25f) return false;
+            if (name != "funnel_1") return false;
             string shelf = level switch
             {
                 "11_study" => "shelf_no_back_2",
+                "01_old_archives" => "shelf02_11",
                 "26_torture_nave_redux" => "shelf02_2",
                 _ => null
             };
@@ -142,11 +143,33 @@ namespace RTXMnesia.ScriptApi
             var support = map.transform.Find("Entities/" + shelf);
             if (support == null) return false;
             var rotation = saved.rotation * Quaternion.Inverse(body.Rotation);
-            foreach (var other in support.GetComponentsInChildren<BoxCollider>())
+            float Depth(BoxCollider board, Vector3 position)
+            {
+                float deepest = 0f;
                 foreach (var own in body.Colliders)
-                    if (Physics.ComputePenetration(own, saved.position + rotation * (own.transform.position - body.Position),
-                            rotation * own.transform.rotation, other, other.transform.position, other.transform.rotation,
-                            out _, out float depth) && depth > 0.01f) return true;
+                    if (Physics.ComputePenetration(own, position + rotation * (own.transform.position - body.Position),
+                            rotation * own.transform.rotation, board, board.transform.position, board.transform.rotation,
+                            out _, out float depth)) deepest = Mathf.Max(deepest, depth);
+                return deepest;
+            }
+            foreach (var board in support.GetComponentsInChildren<BoxCollider>())
+            {
+                if (Depth(board, saved.position) <= 0.01f) continue;
+                if ((saved.position - body.Position).sqrMagnitude <= 0.25f * 0.25f) return true;
+                // Preserve where the player put the funnel. With the corrected rim straddling
+                // a board, PhysX can otherwise eject it down through the shelf on the first step.
+                var bounds = board.bounds;
+                if (saved.position.y < bounds.max.y || bounds.size.y >= bounds.size.x ||
+                    bounds.size.y >= bounds.size.z) continue;
+                var lifted = saved.position;
+                for (int i = 0; i < 100; i++)
+                {
+                    lifted.y += 0.002f;
+                    if (Depth(board, lifted) > 0f) continue;
+                    body.SetPose(lifted, saved.rotation);
+                    return true;
+                }
+            }
             return false;
         }
     }
