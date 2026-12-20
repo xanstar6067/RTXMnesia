@@ -24,10 +24,103 @@ namespace RTXMnesia.Dev
         int _checks;
         string Folder => Path.GetFullPath("Logs/MapChangeCheck");
 
+        public static bool MazeCheck => Array.IndexOf(Environment.GetCommandLineArgs(), "-hplMazeCheck") >= 0;
+
+        IEnumerator CheckMaze()
+        {
+            string reports = Path.Combine(Folder, "Recovery-" + Guid.NewGuid().ToString("N"));
+            HplBugReport.RootOverride = reports;
+            HplBugReport.ForcePassCapture = true;
+            yield return null;
+            var maze = HplMap.Current;
+            maze.player.readDevices = false;
+            maze.GameUi.Resume();
+            PropLevelDoor exit = null;
+            foreach (var e in maze.Entities)
+                if (e is PropLevelDoor d && Path.GetFileNameWithoutExtension(d.MapFile) == "09_back_hall") { exit = d; break; }
+            Check(exit != null, "Missing maze exit");
+            exit.OnInteract(exit.MainBody, Vector3.zero);
+            double deadline = Time.realtimeSinceStartupAsDouble + 60;
+            while (HplLoadScreen.Current?.Loaded != true && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            var map = HplMap.Current;
+            Check(map.MapName == "09_back_hall" && HplLoadScreen.Active && Time.timeScale == 0, "Back Hall did not load");
+            map.player.readDevices = true;
+            map.GameUi.SendMessage("OnApplicationFocus", false);
+            map.GameUi.SendMessage("OnApplicationFocus", true);
+            map.player.readDevices = false;
+            HplLoadScreen.Current.ExitPressed();
+            deadline = Time.realtimeSinceStartupAsDouble + 5;
+            while (HplLoadScreen.Active && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            Check(!HplLoadScreen.Active && map.GameUi.IsPaused && Time.timeScale == 0 && map.player.UiInputBlocked,
+                "Lost focus must leave the pause menu open and gameplay stopped");
+            yield return new WaitForSecondsRealtime(1.5f);
+            Check(Time.timeScale == 0 && !map.GameUi.ClockRecovered, "Recovery overrode focus pause");
+            map.GameUi.Resume();
+            yield return new WaitForSecondsRealtime(0.5f);
+            Debug.Log($"[MazeCheck] scale={Time.timeScale} gameTime={map.GameTime} fade={map.effects.Fade.Alpha}");
+            Check(Time.timeScale == 1 && map.GameTime > 0 && map.effects.Fade.Alpha < 1 && !map.player.UiInputBlocked,
+                "Back Hall stuck after resuming");
+            Check(map.GameUi.OpenInventory(), "Inventory unavailable after resuming");
+            map.GameUi.Resume();
+            deadline = Time.realtimeSinceStartupAsDouble + 8;
+            while (map.effects.Fade.Alpha > 0 && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            Check(map.effects.Fade.Alpha == 0 && Time.timeScale == 1, "Back Hall did not finish fading in");
+            Check(!map.GameUi.ClockRecovered && !map.GameUi.WatchingFirstStep, "Normal arrival needed recovery");
+            Check(!Directory.Exists(reports), "Normal arrival wrote a recovery report");
+
+            // Repeat without a focus change and inject a stopped clock before the first physics tick.
+            map.effects.Fade.FadeOut(0);
+            map.effects.Fade.FadeIn(2);
+            HplMapChange.Reenter(map, "PlayerStartArea_1");
+            deadline = Time.realtimeSinceStartupAsDouble + 60;
+            while (HplLoadScreen.Current?.Loaded != true && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            Check(HplLoadScreen.Current?.Loaded == true && HplMap.Current != map, "Back Hall did not reload");
+            map = HplMap.Current;
+            map.player.readDevices = false;
+            var screen = HplLoadScreen.Current;
+            screen.ExitPressed();
+            screen.UpdateGameState(100f);
+            Check(!HplLoadScreen.Active && map.GameTime == 0 && !map.GameUi.IsPaused, "Expected fresh arrival");
+            Time.timeScale = 0;
+            Check(map.GameUi.OpenInventory(), "Inventory unavailable during stalled arrival");
+            map.PlayerCamera.Render(); // Warm the editor camera before the timed readback.
+            yield return new WaitForSecondsRealtime(1.5f);
+            Check(Time.timeScale == 0 && !map.GameUi.ClockRecovered, "Recovery overrode inventory pause");
+            map.GameUi.Resume();
+            string before = HplBugReport.Describe(map);
+            Check(before.Contains("timeScale: 0") && before.Contains("Ожидание первого шага: да") &&
+                before.Contains("Автовосстановление времени: нет"), "F1 missed stalled clock");
+            deadline = Time.realtimeSinceStartupAsDouble + 10;
+            while (map.GameTime < 2.1f && Time.realtimeSinceStartupAsDouble < deadline)
+            {
+                // Batch Play does not draw game frames unless the camera is rendered explicitly.
+                if (Effects.HplScreenEffectsPass.CaptureRequest != null) map.PlayerCamera.Render();
+                yield return null;
+            }
+            Check(map.GameUi.ClockRecovered && Time.timeScale == 1 && map.GameTime > 0 && map.effects.Fade.Alpha == 0,
+                "Stalled arrival did not recover and fade in");
+            string after = HplBugReport.Describe(map);
+            Check(after.Contains("Автовосстановление времени: да") && after.Contains("Ход времени восстановлен автоматически"),
+                "F1 missed automatic recovery");
+            Check(!map.GameUi.BugReportOpen && !map.GameUi.IsPaused && !map.player.UiInputBlocked,
+                "Automatic report interrupted gameplay");
+            var folders = Directory.GetDirectories(reports);
+            Check(folders.Length == 1 && folders[0].EndsWith("_auto_recovery", StringComparison.Ordinal),
+                "Expected one automatic report");
+            string report = File.ReadAllText(Path.Combine(folders[0], "report.txt"));
+            Check(report.Contains("Комментарий: Автоотчёт") && report.Contains("timeScale: 0") &&
+                report.Contains("Сработало автовосстановление") && report.Contains("Пауза карты: нет"),
+                "Automatic report missed the stalled state");
+            Check(File.ReadAllText(Path.Combine(folders[0], "log.txt")).Contains("restoring timeScale") &&
+                new FileInfo(Path.Combine(folders[0], "save.sav")).Length > 0 &&
+                new FileInfo(Path.Combine(folders[0], "screen.jpg")).Length > 0, "Missing recovery attachments");
+            Debug.Log($"[MazeCheck] Passed {_checks} checks, gameTime={map.GameTime} fade={map.effects.Fade.Alpha}");
+        }
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
-            var run = Run();
+            var run = MazeCheck ? CheckMaze() : Run();
             while (true)
             {
                 bool more = false, failed = false; object current = null;
@@ -380,6 +473,11 @@ namespace RTXMnesia.Dev
 
         void Finish(int code)
         {
+            if (MazeCheck)
+            {
+                HplBugReport.RootOverride = null;
+                HplBugReport.ForcePassCapture = false;
+            }
             UnityEditor.SessionState.SetInt(ExitCodeKey, code);
             UnityEditor.EditorApplication.isPlaying = false;
         }

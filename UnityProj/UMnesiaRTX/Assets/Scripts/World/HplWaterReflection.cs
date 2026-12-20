@@ -25,6 +25,7 @@ namespace RTXMnesia.World
             public Renderer renderer;
             public Vector3 localNormal, localPoint;
             public float maxDistance;
+            public bool enhancedOnly;
         }
 
         static readonly HashSet<Camera> s_reflectionCameras = new();
@@ -52,15 +53,22 @@ namespace RTXMnesia.World
         /// A reflection handler (under <paramref name="parent"/>) for the water surfaces with world reflection among
         /// <paramref name="renderers"/>, or null if there are none.
         /// </summary>
-        public static HplWaterReflection Create(IEnumerable<MeshRenderer> renderers, Transform parent)
+        public static HplWaterReflection Create(IEnumerable<MeshRenderer> renderers, Transform parent, bool cellarMaze = false)
         {
             var surfaces = new List<Surface>();
             foreach (var renderer in renderers)
             {
                 Material water = null;
+                bool enhancedOnly = false;
                 foreach (var m in renderer.sharedMaterials)
-                    if (m != null && m.shader != null && m.shader.name == WaterShader && Mathf.RoundToInt(m.GetFloat("_ReflectionMode")) == 2)
-                        water = m;
+                {
+                    if (m == null || m.shader == null || m.shader.name != WaterShader) continue;
+                    int mode = Mathf.RoundToInt(m.GetFloat("_ReflectionMode"));
+                    enhancedOnly = cellarMaze && mode == 1 && m.name == "water_archivecellar_noworldrefl";
+                    if (mode != 2 && !enhancedOnly) continue;
+                    water = m;
+                    break;
+                }
                 if (water == null) continue;
                 var filter = renderer.GetComponent<MeshFilter>();
                 if (filter == null || filter.sharedMesh == null || !OneSided(filter.sharedMesh, out Vector3 normal, out Vector3 point)) continue;
@@ -70,6 +78,7 @@ namespace RTXMnesia.World
                     localNormal = normal,
                     localPoint = point,
                     maxDistance = water.GetVector("_ReflectionFade").w,
+                    enhancedOnly = enhancedOnly,
                 });
             }
             if (surfaces.Count == 0) return null;
@@ -178,7 +187,11 @@ namespace RTXMnesia.World
         public bool RenderFor(Camera main)
         {
             _active = ChooseSurface(main);
-            if (_active == null) return false;
+            if (_active == null)
+            {
+                ApplyBlocks();
+                return false;
+            }
             EnsureMirror(main);
             PlaceMirror(main, _active);
             _mirror.Render();
@@ -195,6 +208,8 @@ namespace RTXMnesia.World
                 if (s.renderer == null) continue;
                 s.renderer.GetPropertyBlock(_block);
                 bool active = s == _active && _texture != null;
+                // Keep the imported cube map for classic 08, even after switching back at runtime.
+                if (s.enhancedOnly) _block.SetFloat("_ReflectionMode", Hpl.HplGraphics.EnhancedWater ? 2f : 1f);
                 _block.SetFloat(ActiveId, active ? 1f : 0f);
                 _block.SetTexture(TexId, active ? _texture : Texture2D.blackTexture);
                 _block.SetFloat(FlipId, SystemInfo.graphicsUVStartsAtTop ? 1f : 0f);
@@ -210,6 +225,7 @@ namespace RTXMnesia.World
             float bestDistance = float.MaxValue;
             foreach (var s in _surfaces)
             {
+                if (s.enhancedOnly && !Hpl.HplGraphics.EnhancedWater) continue;
                 var r = s.renderer;
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
                 var bounds = r.bounds;

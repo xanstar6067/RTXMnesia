@@ -353,6 +353,8 @@ namespace RTXMnesia.Ui
             ScrollCombo(MenuControl.TextureQuality, settings);
             ScrollCombo(MenuControl.TextureMemoryBudget, settings);
             ScrollCombo(MenuControl.Anisotropy, settings);
+            ScrollCombo(MenuControl.Water, settings);
+            Note(HdrText("Улучшенная вода доступна в подвале архива и подземном лабиринте.", "Enhanced water is available in the Archives Cellar and Cellar Maze."));
             Section("Тени и эффекты");
             ScrollCombo(MenuControl.Shadows, settings);
             bool shadowMaps = settings.lightingSet == 1 && settings.shadows != HplGraphics.ShadowsOff;

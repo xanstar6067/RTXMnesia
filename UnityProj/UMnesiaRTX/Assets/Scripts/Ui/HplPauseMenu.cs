@@ -19,7 +19,7 @@ namespace RTXMnesia.Ui
         GammaLess, GammaMore, GammaSlider, Commentary,
         GlintLess, GlintMore, GlintSlider, RtReflectHands,
         // Graphics drop-down lists (contiguous: HplGraphicsOptions.IsCombo), toggles, and the open list's controls.
-        Lighting, Textures, Resolution, ScreenMode, FpsLimit, TextureQuality, TextureMemoryBudget, Anisotropy, ImageMethod, Shadows, DlssPreset, HdrMode, RtShadows, RtAo, RtReflections, RtGi, RtAllShadows, RtLanternShadows, RtPathTracing, Ssgi,
+        Lighting, Textures, Water, Resolution, ScreenMode, FpsLimit, TextureQuality, TextureMemoryBudget, Anisotropy, ImageMethod, Shadows, DlssPreset, HdrMode, RtShadows, RtAo, RtReflections, RtGi, RtAllShadows, RtLanternShadows, RtPathTracing, Ssgi,
         Bloom, ImageTrail, RadialBlur, ComboItem, ComboScrollUp, ComboScrollDown,
         // Profiles (cLuxMainMenu_Profile), message boxes with one OK button.
         ChangeProfile, ProfileRow, ProfileSelect, ProfileCreate, ProfileDelete, ProfileClose, ConfirmProfileDelete,
@@ -179,7 +179,8 @@ namespace RTXMnesia.Ui
             for (int i = Mathf.Max(0, _popupStart); i < _buttons.Count; i++) if (_buttons[i].rect.Contains(p)) return i;
             return -1;
         }
-        public string Translate(string category, string entry, string fallback) => T(category, entry, fallback);
+        public string Translate(string category, string entry, string fallback) =>
+            category == "WaterOptions" ? HdrText(fallback, entry) : T(category, entry, fallback);
         public bool TrySlider(Vector2 position, out MenuControl control)
         {
             var p = VirtualPoint(position);

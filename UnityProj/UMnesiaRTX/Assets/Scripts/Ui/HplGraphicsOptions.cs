@@ -48,6 +48,11 @@ namespace RTXMnesia.Ui
                     items.Add(new HplComboItem("Улучшенные"));
                     current = s.textures;
                     break;
+                case MenuControl.Water:
+                    items.Add(new HplComboItem(t("WaterOptions", "Classic", "Классическая")));
+                    items.Add(new HplComboItem(t("WaterOptions", "Enhanced", "Улучшенная")));
+                    current = s.water;
+                    break;
                 case MenuControl.Resolution:
                 {
                     var sizes = ResolutionChoices(s, out var chosen);
@@ -169,6 +174,7 @@ namespace RTXMnesia.Ui
             MenuControl.Lighting => "Освещение",
             MenuControl.HdrMode => "HDR",
             MenuControl.Textures => "Текстуры",
+            MenuControl.Water => t("WaterOptions", "Water", "Вода"),
             MenuControl.Resolution => t("OptionsMenu", "Resolution", "Разрешение"),
             MenuControl.ScreenMode => t("OptionsMenu", "Screen", "Экран"),
             MenuControl.FpsLimit => "Ограничение FPS",
@@ -222,6 +228,7 @@ namespace RTXMnesia.Ui
                 // s.lighting is the ray tracing switch, the list is the lighting set.
                 case MenuControl.Lighting: s.lightingSet = index; break;
                 case MenuControl.Textures: s.textures = index; break;
+                case MenuControl.Water: s.water = index; break;
                 case MenuControl.Resolution:
                 {
                     var sizes = ResolutionChoices(s, out _);

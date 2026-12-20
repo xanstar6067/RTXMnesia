@@ -42,6 +42,8 @@ namespace RTXMnesia.Dev
         readonly string _report;
         readonly string _saveJson;
         readonly string[] _log;
+        Action<Texture2D> _pendingReadback;
+        bool _disposed;
 
         HplBugReport(HplMap map)
         {
@@ -66,17 +68,18 @@ namespace RTXMnesia.Dev
             if (HplHdr.Active || ForcePassCapture)
             {
                 bool hdr = HplHdr.Active, done = false, late = false;
-                Texture2D shot = null;
-                Effects.HplScreenEffectsPass.CaptureRequest = texture =>
+                _pendingReadback = texture =>
                 {
-                    // A read back after the timeout is released, not leaked.
-                    if (late) { if (texture != null) UnityEngine.Object.Destroy(texture); return; }
-                    shot = texture; done = true;
+                    if (late || _disposed) { if (texture != null) UnityEngine.Object.Destroy(texture); return; }
+                    Screenshot = texture;
+                    done = true;
                 };
+                Effects.HplScreenEffectsPass.CaptureRequest = _pendingReadback;
                 double deadline = Time.realtimeSinceStartupAsDouble + PassCaptureTimeout;
                 while (!done && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
-                if (!done) { late = true; Effects.HplScreenEffectsPass.CaptureRequest = null; }
-                Screenshot = shot;
+                if (_disposed) yield break;
+                if (!done) { late = true; CancelReadback(); }
+                var shot = Screenshot;
                 ScreenshotNote = shot != null ? (hdr ? "HDR-вывод: переведён в SDR по paper white, без интерфейса" : "из прохода эффектов, без интерфейса")
                     : (hdr ? "HDR-вывод, " : "") + (done ? "ошибка чтения кадра с GPU" : "кадр не получен за " + PassCaptureTimeout + " с");
                 if (shot == null) Debug.LogWarning("[RTXMnesia] Bug report: no screenshot: " + ScreenshotNote);
@@ -93,6 +96,7 @@ namespace RTXMnesia.Dev
                 double deadline = Time.realtimeSinceStartupAsDouble + 1;
                 while (!File.Exists(file) && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
                 yield return null;
+                if (_disposed) yield break;
                 try
                 {
                     if (File.Exists(file))
@@ -109,6 +113,7 @@ namespace RTXMnesia.Dev
                 yield break;
             }
             yield return new WaitForEndOfFrame();
+            if (_disposed) yield break;
             try { Screenshot = ScreenCapture.CaptureScreenshotAsTexture(); }
             catch (Exception e) { ScreenshotNote = e.Message; }
             // Unity reports a failed capture in the log, not by an exception.
@@ -120,8 +125,17 @@ namespace RTXMnesia.Dev
             Ready = true;
         }
 
+        void CancelReadback()
+        {
+            if (_pendingReadback != null && Effects.HplScreenEffectsPass.CaptureRequest == _pendingReadback)
+                Effects.HplScreenEffectsPass.CaptureRequest = null;
+            _pendingReadback = null;
+        }
+
         public void Dispose()
         {
+            _disposed = true;
+            CancelReadback();
             if (Screenshot != null) UnityEngine.Object.Destroy(Screenshot);
             Screenshot = null;
         }
@@ -137,9 +151,11 @@ namespace RTXMnesia.Dev
         /// Writes report.txt, screen.jpg, save.sav and log.txt into a new folder of the report and returns it. A game
         /// folder without write access falls back to the user's application data (the path is returned either way).
         /// </summary>
-        public string Write(string comment)
+        public string Write(string comment, bool automatic = false)
         {
             string name = _time.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + "_" + SafeName(_mapName);
+            if (automatic) name += "_auto_recovery";
+            if (!Ready && Screenshot == null) ScreenshotNote = "запись отчёта до получения кадра";
             try { return WriteTo(RootOverride ?? Root, name, comment); }
             catch (Exception e) when (RootOverride == null && (e is UnauthorizedAccessException || e is IOException))
             {
@@ -213,7 +229,7 @@ namespace RTXMnesia.Dev
         static string YesNo(bool v) => v ? "да" : "нет";
         static string Mb(long bytes) => (bytes / 1048576).ToString(CultureInfo.InvariantCulture);
 
-        static string Describe(HplMap map)
+        internal static string Describe(HplMap map)
         {
             var sb = new StringBuilder();
             void Line(string key, object value) => sb.Append(key).Append(": ").AppendLine(Convert.ToString(value, CultureInfo.InvariantCulture));
@@ -239,6 +255,33 @@ namespace RTXMnesia.Dev
                 string screen = map.GameUi == null ? "нет" : map.GameUi.JournalOpen ? "журнал" : map.GameUi.InventoryOpen ? "инвентарь"
                     : map.GameUi.IsPaused && !map.GameUi.IsTitleScreen ? "меню паузы" : "игра";
                 Line("Экран", screen);
+
+                sb.AppendLine().AppendLine("[Симуляция]");
+                Line("Кадр", Time.frameCount);
+                Line("Время с запуска, с", F(Time.realtimeSinceStartup));
+                Line("timeScale", Time.timeScale);
+                Line("fixedDeltaTime", Time.fixedDeltaTime);
+                Line("Окно игры в фокусе", YesNo(Application.isFocused));
+                Line("Компонент карты активен", YesNo(map.isActiveAndEnabled));
+                Line("Пауза карты", YesNo(map.IsMenuPaused));
+                Line("Экран загрузки", YesNo(HplLoadScreen.Active));
+                Line("Титры", YesNo(HplCredits.Active));
+                Line("Бенчмарк", YesNo(HplBenchmark.Active));
+                if (map.player != null) Line("Ввод заблокирован интерфейсом", YesNo(map.player.UiInputBlocked));
+                if (map.effects != null)
+                {
+                    Line("Затемнение (0-1)", F(map.effects.Fade.Alpha));
+                    Line("Переход затемнения", YesNo(map.effects.Fade.IsFading));
+                }
+                var ui = map.GameUi;
+                if (ui != null)
+                {
+                    Line("Переход между сценами через меню", YesNo(ui.IsTransitioning));
+                    if (ui.IsPaused) Line("timeScale до паузы", ui.PreviousTimeScale);
+                    Line("Ожидание первого шага", YesNo(ui.WatchingFirstStep));
+                    Line("Автовосстановление времени", YesNo(ui.ClockRecovered));
+                    foreach (string entry in ui.ClockEvents) Line("Событие", entry);
+                }
             }
 
             var player = map != null ? map.player : null;

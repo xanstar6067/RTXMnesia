@@ -61,9 +61,70 @@ namespace RTXMnesia.Ui
         bool _previousCursorVisible, _hudWasEnabled;
         double _pauseStartedAt, _pausedDuration;
         Dev.HplBugReport _bugReport;
+        Dev.HplBugReport _recoveryReport;
+        bool _deferredF1;
         HplBugReportView _bugView;
         bool _bugPausedWorld, _bugCursorVisible;
         CursorLockMode _bugCursorLock;
+
+        readonly System.Collections.Generic.Queue<string> _clockEvents = new();
+        internal System.Collections.Generic.IEnumerable<string> ClockEvents => _clockEvents;
+        internal bool WatchingFirstStep { get; private set; }
+        internal bool ClockRecovered { get; private set; }
+        double _stoppedSince = -1;
+
+        internal void RecordClockEvent(string message)
+        {
+            if (_clockEvents.Count >= 12) _clockEvents.Dequeue();
+            _clockEvents.Enqueue(System.FormattableString.Invariant(
+                $"t={Time.realtimeSinceStartupAsDouble:F3} кадр={Time.frameCount} scale={Time.timeScale:G} {message}"));
+        }
+
+        internal void WatchFirstStep(bool pauseOnExit)
+        {
+            WatchingFirstStep = true;
+            RecordClockEvent(pauseOnExit ? "Загрузка завершена, запрошена пауза при потере фокуса" : "Загрузка завершена");
+        }
+
+        // FixedUpdate cannot repair a stopped clock. Only intervene between load screen exit
+        // and the first completed simulation step, never during ordinary play or a scripted fade.
+        void CheckArrivalClock()
+        {
+            if (_map.GameTime > 0f)
+            {
+                WatchingFirstStep = false;
+                RecordClockEvent("Первый шаг карты выполнен");
+                return;
+            }
+            if (Time.timeScale != 0f || _map.IsMenuPaused || _map.IsChangingMap || IsTransitioning ||
+                BugReportOpen || IsTitleScreen || World.HplBenchmark.Active || !_map.isActiveAndEnabled ||
+                _map != HplMap.Current || _map.player == null || _map.player.UiInputBlocked ||
+                (!Application.isFocused && !Application.isBatchMode))
+            {
+                _stoppedSince = -1;
+                return;
+            }
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (_stoppedSince < 0)
+            {
+                _stoppedSince = now;
+                RecordClockEvent("Остановлено время без паузы");
+                return;
+            }
+            if (now - _stoppedSince < 1.0) return;
+            ClockRecovered = true;
+            RecordClockEvent("Сработало автовосстановление перед первым шагом");
+            Debug.LogWarning($"[RTXMnesia] {_map.MapName}: restoring timeScale 0 -> 1 before first simulation step (frame {Time.frameCount})");
+            // Snapshot the stalled state now. Neither GPU readback nor file I/O should hold the clock.
+            try { _recoveryReport = Dev.HplBugReport.Begin(this, _map); }
+            catch (System.Exception e) { Debug.LogError("[RTXMnesia] Could not capture recovery report: " + e); }
+            finally
+            {
+                WatchingFirstStep = false;
+                Time.timeScale = 1f;
+            }
+            RecordClockEvent("Ход времени восстановлен автоматически");
+        }
 
         public void Init(HplMap map, bool titleScreen = false)
         {
@@ -88,6 +149,8 @@ namespace RTXMnesia.Ui
 
         void Update()
         {
+            if (_recoveryReport != null && _recoveryReport.Ready) SaveRecoveryReport();
+            if (WatchingFirstStep) CheckArrivalClock();
             Effects.HplRtxCompare.Update();
             Dev.HplLogBuffer.TrackFrame(Time.unscaledDeltaTime);
             if (_bugReport != null) { UpdateBugReport(); return; }
@@ -97,7 +160,9 @@ namespace RTXMnesia.Ui
             if (!IsTitleScreen && (_map.player == null || !_map.player.readDevices)) return;
             var keyboard = Keyboard.current;
             // F1: the bug report over the game or any screen but the debug panel, a waiting key slot or name typing.
-            if (!DebugOpen && keyboard != null && keyboard[HplBugReportView.OpenKey].wasPressedThisFrame && !_menuScreen.CapturingInput &&
+            bool requestReport = (_deferredF1 && _recoveryReport == null) ||
+                (keyboard != null && keyboard[HplBugReportView.OpenKey].wasPressedThisFrame);
+            if (!DebugOpen && requestReport && !_menuScreen.CapturingInput &&
                 (IsPaused || _map.player == null || !_map.player.UiInputBlocked))
             {
                 BeginBugReport();
@@ -290,6 +355,7 @@ namespace RTXMnesia.Ui
         {
             if (IsPaused || _map == null || Menu == null) return;
             PreviousTimeScale = Time.timeScale;
+            RecordClockEvent($"Пауза: {screen}");
             _previousCursorLock = Cursor.lockState;
             _previousCursorVisible = Cursor.visible;
             _hudWasEnabled = _map.hud != null && _map.hud.Canvas != null && _map.hud.Canvas.enabled;
@@ -359,6 +425,7 @@ namespace RTXMnesia.Ui
             MenuOpacity = 0f;
             IsClosing = false;
             Time.timeScale = PreviousTimeScale;
+            RecordClockEvent("Пауза снята");
             if (_map != null)
             {
                 _map.player?.SetUiInputBlocked(false);
@@ -372,6 +439,7 @@ namespace RTXMnesia.Ui
 
         void OnApplicationFocus(bool focused)
         {
+            RecordClockEvent(focused ? "Фокус получен" : "Фокус потерян");
             // The credits pause their music themselves (cLuxCredits::AppLostInputFocus).
             if (HplCredits.Active) return;
             if (IsTitleScreen || ReadingUiOpen)
@@ -382,10 +450,29 @@ namespace RTXMnesia.Ui
                 return;
             }
             // Focus returning never resumes gameplay without a deliberate action.
-            if (!focused && _map != null && _map.player != null && _map.player.readDevices) Pause();
+            if (!focused && _map != null && _map.player != null && _map.player.readDevices)
+            {
+                // The load screen owns the stopped clock. Opening the menu now would
+                // save zero as PreviousTimeScale and freeze the map on Resume.
+                if (HplLoadScreen.Active) HplLoadScreen.Current.PauseOnExit = true;
+                else Pause();
+            }
         }
 
         // ------------------------------------------------------------------ bug report
+
+        void SaveRecoveryReport()
+        {
+            var report = _recoveryReport;
+            _recoveryReport = null;
+            try
+            {
+                report.Write("Автоотчёт. После загрузки время стояло не менее 1 с без паузы. " +
+                    "Состояние снято до восстановления timeScale с 0 до 1.", automatic: true);
+            }
+            catch (System.Exception e) { Debug.LogError("[RTXMnesia] Could not write recovery report: " + e); }
+            finally { report.Dispose(); }
+        }
 
         /// <summary>
         /// F1: the state and the screenshot of this frame first (no report window in it yet), then the window. From
@@ -394,6 +481,9 @@ namespace RTXMnesia.Ui
         public void BeginBugReport()
         {
             if (_bugReport != null || _map == null) return;
+            // The HDR pass has one capture slot. Do not overwrite a pending automatic capture.
+            _deferredF1 = _recoveryReport != null;
+            if (_deferredF1) return;
             _bugView.HideNotice();
             _bugReport = Dev.HplBugReport.Begin(this, _map);
         }
@@ -445,6 +535,7 @@ namespace RTXMnesia.Ui
         // Includes stopping Play, disabling the level and unloading the scene.
         void OnDisable()
         {
+            if (_recoveryReport != null) SaveRecoveryReport();
             if (_bugReport != null) CloseBugReport(null);
             // The benchmark temporarily suspends this entire world, including the open options draft.
             if (!World.HplBenchmark.Active) Resume();

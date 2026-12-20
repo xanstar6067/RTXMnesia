@@ -30,6 +30,7 @@ namespace RTXMnesia.Hpl
         public static int Lighting { get; private set; }
         /// <summary>The texture set: 0 — classic, 1 — enhanced PBR, with classic fallback for missing replacements.</summary>
         public static int Textures { get; private set; }
+        public static bool EnhancedWater { get; private set; }
         public static HplAntialiasing Antialiasing { get; private set; } = HplAntialiasing.Taa;
         public static int Shadows { get; private set; } = ShadowsHigh;
         /// <summary>cLuxEffect_ImageTrail / cLuxEffect_RadialBlur are drawn (the game logic runs either way).</summary>
@@ -66,6 +67,7 @@ namespace RTXMnesia.Hpl
             bool changed = Lighting != s.lightingSet || Textures != s.textures || Shadows != s.shadows;
             Lighting = s.lightingSet;
             Textures = s.textures;
+            EnhancedWater = s.water == 1;
             Antialiasing = (HplAntialiasing)s.antialiasing;
             Shadows = s.shadows;
             ImageTrail = s.imageTrail;

@@ -64,9 +64,49 @@ namespace RTXMnesia.Dev
             }
             yield return new WaitForSecondsRealtime(0.5f);
 
-            var camera = map.PlayerCamera;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-compareCellarWater") >= 0)
+            {
+                if (map.WaterEffects == null) throw new InvalidOperationException("Expected a flooded cellar map");
+                player.SetLampOil(100);
+                player.Lantern.SetActive(true, false, false);
+                yield return new WaitForSeconds(1f);
+                var settings = map.GameUi.Settings.Copy();
+                Ui.HplGraphicsOptions.Set(Ui.MenuControl.Water, settings, 0, map.GameUi.Menu.Translate);
+                Hpl.HplGraphics.Apply(settings);
+                map.WaterEffects.Publish(player.lanternActive);
+                yield return null;
+                Capture(map.PlayerCamera, Path.ChangeExtension(file, "classic.png"));
+                Ui.HplGraphicsOptions.Set(Ui.MenuControl.Water, settings, 1, map.GameUi.Menu.Translate);
+                Hpl.HplGraphics.Apply(settings);
+                map.WaterEffects.Publish(player.lanternActive);
+                yield return null;
+                Capture(map.PlayerCamera, Path.ChangeExtension(file, "enhanced.png"));
+                Vector3 forward = Vector3.ProjectOnPlane(map.PlayerCamera.transform.forward, Vector3.up).normalized;
+                map.WaterEffects.Splash(player.Body.FeetPosition + forward * 2f, 2.4f);
+                for (int step = 0; step < 18; step++) yield return new WaitForFixedUpdate();
+                map.WaterEffects.Publish(player.lanternActive);
+                Vector4 state = Shader.GetGlobalVector("_CellarState");
+                if (state.x != 1 || state.y <= 0 || state.z < 1)
+                    throw new InvalidOperationException($"Missing cellar wave: {state}");
+                Capture(map.PlayerCamera, Path.ChangeExtension(file, "splash.png"));
+                yield break;
+            }
+            Capture(map.PlayerCamera, file);
+        }
+
+        void Capture(Camera camera, string file)
+        {
             var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             camera.targetTexture = rt;
+            // Manual camera renders target a texture, so the regular main-camera hook skips them.
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-compareCellarWater") >= 0)
+            {
+                var mirror = HplMap.Current.WaterReflection;
+                if (mirror == null) throw new InvalidOperationException("Missing cellar reflection handler");
+                bool expected = HplMap.Current.MapName != "08_cellar_maze" || Hpl.HplGraphics.EnhancedWater;
+                if (mirror.RenderFor(camera) != expected)
+                    throw new InvalidOperationException($"Unexpected cellar reflection for {file}");
+            }
             var watch = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < 10; i++)
             {

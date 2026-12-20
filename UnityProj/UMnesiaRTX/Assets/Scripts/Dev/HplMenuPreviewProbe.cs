@@ -176,8 +176,15 @@ namespace RTXMnesia.Dev
             // The graphics tab: lighting, textures, shadows and effects.
             ui.Choose(MenuControl.GraphicsTab);
             yield return null;
-            Check(HasAll(ui, "Graphics", MenuControl.Lighting, MenuControl.Textures, MenuControl.TextureQuality, MenuControl.TextureMemoryBudget, MenuControl.Anisotropy,
+            Check(HasAll(ui, "Graphics", MenuControl.Lighting, MenuControl.Textures, MenuControl.Water, MenuControl.TextureQuality, MenuControl.TextureMemoryBudget, MenuControl.Anisotropy,
                          MenuControl.Shadows, MenuControl.SoftShadows, MenuControl.ContactShadows, MenuControl.LanternShadow, MenuControl.ShadowCache, MenuControl.Ssgi, MenuControl.Bloom, MenuControl.ImageTrail, MenuControl.RadialBlur), "the graphics tab has the lighting, textures, shadows and effects");
+            int oldWater = ui.DraftSettings.water;
+            ui.Choose(MenuControl.Water);
+            ui.ChooseComboItem(1 - oldWater);
+            Check(ui.OpenCombo == null && ui.DraftSettings.water == 1 - oldWater && ui.Settings.water == oldWater,
+                  "water changes only in the draft before applying");
+            ui.Choose(MenuControl.Water);
+            ui.ChooseComboItem(oldWater);
             int lightingBefore = ui.DraftSettings.lighting;
             ui.Choose(MenuControl.Lighting);
             ui.ChooseComboItem(1);

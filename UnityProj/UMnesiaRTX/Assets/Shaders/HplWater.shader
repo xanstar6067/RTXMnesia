@@ -126,12 +126,56 @@ Shader "RTXMnesia/HplWater"
             float _HplHdrActive;
             float3 ToGamma(float3 c) { return LinearToSRGB(_HplHdrActive > 0.5 ? max(c, 0) : saturate(c)); }
 
+            // World-reflecting cellar planes on 07 and 08. X enabled, Y simulation time, Z impulse count, W lantern.
+            float4 _CellarState;
+            float4 _CellarImpulses[32];
+
+            float CellarHash(float2 p)
+            {
+                float3 q = frac(p.xyx * float3(.1031, .1030, .0973));
+                q += dot(q, q.yzx + 33.33);
+                return frac((q.x + q.y) * q.z);
+            }
+
+            float CellarNoise(float2 p)
+            {
+                float2 i = floor(p), f = frac(p);
+                f = f * f * (3 - 2 * f);
+                return lerp(lerp(CellarHash(i), CellarHash(i + float2(1,0)), f.x),
+                            lerp(CellarHash(i + float2(0,1)), CellarHash(i + 1), f.x), f.y);
+            }
+
+            // xy slope of the disturbed surface, z suspended sediment, w broken crests.
+            float4 Disturbance(float2 p)
+            {
+                float4 result = 0;
+                [loop] for (int i = 0; i < (int)_CellarState.z; ++i)
+                {
+                    float4 impulse = _CellarImpulses[i];
+                    float2 delta = p - impulse.xy;
+                    float age = _CellarState.y - impulse.z;
+                    float r2 = dot(delta, delta);
+                    float radius = age * 1.65 + .46;
+                    if (r2 > radius * radius) continue;
+                    float r = sqrt(r2);
+                    float front = r - age * 1.65;
+                    float fade = impulse.w * saturate(1 - age / 2.6);
+                    float ring = fade * exp2(-19 * front * front - 1.45 * age);
+                    float mound = fade * exp2(-18 * r2 - 5 * age);
+                    result.xy += delta / max(.035, r) * (.23 * ring * sin(32 * front) + .4 * mound);
+                    result.z += fade * exp2(-r2 / (.06 + age * .28) - age);
+                    result.w += ring * pow(saturate(cos(32 * front)), 3) + .36 * mound;
+                }
+                return result;
+            }
+
             float4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
                 // The two uv coordinates.
-                float t = _Time.y * _WaveSpeed;
+                bool enhanced = _CellarState.x > .5 && _ReflectionMode > 1.5;
+                float t = (enhanced ? _CellarState.y * .48 : _Time.y) * _WaveSpeed;
                 float t1 = t * 0.8;
                 float2 uv1 = input.uv + t * 0.01;
                 uv1.x += sin(t1 + uv1.y * _WaveFreq) * _WaveAmplitude;
@@ -146,6 +190,18 @@ Shader "RTXMnesia/HplWater"
                 float3 n2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv2), 1.0);
                 float3 normalTS = normalize(n1 * 0.7 + n2 * 0.3);
                 // The same normal in HPL2's tangent space (green down the image).
+                float2 world = GetAbsolutePositionWS(input.positionRWS).xz;
+                float4 wake = 0;
+                if (enhanced)
+                {
+                    // Ambient chop breaks up the circular wave fronts.
+                    float2 chop = float2(CellarNoise(world * 5 + t * .3), CellarNoise(world * 7 - t * .22));
+                    wake = Disturbance(world + (chop - .5) * .075);
+                    wake.w *= .36 + .85 * chop.x;
+                    float2 flow = world * 2.4 + t * float2(.16,-.13);
+                    wake.xy += .065 * (float2(CellarNoise(flow), CellarNoise(flow.yx + 7)) - .5);
+                    normalTS = normalize(float3(normalTS.xy * .82, normalTS.z));
+                }
                 float3 normalHpl = float3(normalTS.x, -normalTS.y, normalTS.z);
 
                 float3 surface = ToGamma(SAMPLE_TEXTURE2D(_BaseColorMap, sampler_BaseColorMap, uv1).rgb);
@@ -164,6 +220,19 @@ Shader "RTXMnesia/HplWater"
                 float2 offsetPx = normalHpl.xy * _RefractionScale * _ScreenSize.x * invDist;
                 // gl_FragCoord grows upwards, the screen uv here downwards.
                 float2 distortedUv = screenUv + float2(offsetPx.x, -offsetPx.y) * _ScreenSize.zw;
+                float thickness = 0;
+                if (enhanced)
+                {
+                    float depth = LinearEyeDepth(LoadCameraDepth(uint2(input.positionCS.xy)), _ZBufferParams);
+                    thickness = max(0, depth - input.viewDepth) * length(input.positionRWS) / max(.001, input.viewDepth);
+                    float2 slope = mul((float3x3)UNITY_MATRIX_V, float3(wake.x, 0, wake.y)).xy;
+                    distortedUv = screenUv + (distortedUv - screenUv + float2(slope.x, -slope.y) * .075)
+                        * saturate(thickness * 10);
+                    // Do not pull foreground geometry into the water at contact edges.
+                    uint2 pixel = min(saturate(distortedUv) * _ScreenSize.xy, _ScreenSize.xy - 1);
+                    if (LinearEyeDepth(LoadCameraDepth(pixel), _ZBufferParams) < input.viewDepth)
+                        distortedUv = screenUv;
+                }
                 float3 refraction = ToGamma(SampleCameraColor(saturate(distortedUv)));
 
                 float3 color;
@@ -184,6 +253,7 @@ Shader "RTXMnesia/HplWater"
                     float invMax = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
                     float3 worldNormal = normalize(normalTS.x * T * invMax + normalTS.y * B * invMax + normalTS.z * N);
 
+                    if (enhanced) worldNormal = normalize(worldNormal + float3(wake.x, 0, wake.y));
                     float3 eye = normalize(input.positionRWS);
                     float eDotN = max(dot(-eye, worldNormal), 0.0);
                     float fresnel = Fresnel(eDotN, _FresnelBias, _FresnelPow) * reflFade;
@@ -202,6 +272,41 @@ Shader "RTXMnesia/HplWater"
                         reflection = ToGamma(SAMPLE_TEXTURE2D_LOD(_HplReflectionTex, s_linear_clamp_sampler, reflUv, 0).rgb);
                     }
                     color = refraction * surface + reflection * fresnel;
+                    if (enhanced)
+                    {
+                        float2 drift = world + float2(.018, -.012) * t;
+                        float cloud = CellarNoise(drift * 3 + normalTS.xy);
+                        float fleck = CellarNoise(drift * 64);
+                        float silt = saturate(wake.z * (.45 + cloud));
+                        // Linear transmittance drops below 5% after roughly 40 cm.
+                        float transmission = exp2(-thickness * (11 + silt * 14));
+                        float light = saturate(dot(refraction, float3(.25,.65,.1)) + dot(reflection, float3(.12,.3,.08)));
+                        float lamp = _CellarState.w * rcp(1 + dot(input.positionRWS, input.positionRWS) * .32);
+                        float3 sediment = lerp(float3(.091,.109,.072), float3(.24,.185,.115), silt);
+                        sediment *= (.12 + light + lamp) * (.78 + .38 * cloud);
+                        float3 below = sqrt(lerp(sediment * sediment, refraction * refraction, transmission));
+                        float gloss = (.17 + .65 * pow(1 - saturate(eDotN), 4)) * reflFade * _HplReflectionActive;
+                        color = below * (1 - gloss) + reflection * sqrt(gloss);
+                        // Raking light catches the moving ridges even where the mirror sees a dark ceiling.
+                        float ridge = saturate(.5 - dot(worldNormal.xz, float2(.75,.66)) * 1.8);
+                        color *= .7 + .6 * ridge;
+                        color += float3(.19,.21,.17) * saturate(wake.w + length(wake.xy)) *
+                            (.3 + light + lamp) * (.55 + ridge);
+                        // Sludge and broken foam at shallow intersections, occasional drifting fragments.
+                        float edge = 1 - smoothstep(.015, .18, thickness);
+                        float foam = saturate(edge * (.35 + cloud) + wake.w * .8) * smoothstep(.38,.76,fleck);
+                        float debris = smoothstep(.87,.97, CellarNoise(drift * float2(15,32))) * smoothstep(.55,.75,cloud);
+                        float detail = 1 - smoothstep(.02,.08,max(length(ddx(world)),length(ddy(world))));
+                        color += detail * (.14 + light + lamp) *
+                            (foam * float3(.37,.36,.29) + (debris + edge * cloud) * float3(.15,.105,.05));
+                        // Broad warm glint and smaller highlights from the lantern held left of the eye.
+                        float3 toLamp = -input.positionRWS - UNITY_MATRIX_V[0].xyz * .36 - UNITY_MATRIX_V[1].xyz * .38;
+                        float3 halfDir = normalize(normalize(toLamp) - eye);
+                        float spec = saturate(dot(worldNormal, halfDir));
+                        float sparkle = saturate(.5 + 2.6 * dot(worldNormal.xz, halfDir.xz));
+                        color += lamp * float3(1,.73,.39) * (.44 * pow(spec, 12) + .7 * pow(spec, 64)
+                            + .34 * pow(sparkle, 5));
+                    }
                 }
                 else
                 {

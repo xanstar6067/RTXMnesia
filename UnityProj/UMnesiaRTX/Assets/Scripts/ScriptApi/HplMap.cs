@@ -138,11 +138,26 @@ namespace RTXMnesia.ScriptApi
 
         void Awake() => Build();
 
-        void OnEnable() => Current = this;
+        internal CellarWater WaterEffects { get; private set; }
+
+        void OnEnable()
+        {
+            Current = this;
+            CellarWater.ClearGlobals();
+        }
+
+        void LateUpdate()
+        {
+            if (Current == this) WaterEffects?.Publish(player != null && player.lanternActive);
+        }
 
         void OnDisable()
         {
-            if (Current == this) Current = null;
+            if (Current == this)
+            {
+                CellarWater.ClearGlobals();
+                Current = null;
+            }
         }
 
         void OnDestroy()
@@ -338,7 +353,9 @@ namespace RTXMnesia.ScriptApi
                 var renderers = new List<MeshRenderer>();
                 foreach (var r in GetComponentsInChildren<MeshRenderer>(true))
                     if (!IsTemplate(r.transform)) renderers.Add(r);
-                WaterReflection = HplWaterReflection.Create(renderers, transform);
+                bool maze = MapName == "08_cellar_maze";
+                WaterReflection = HplWaterReflection.Create(renderers, transform, maze);
+                if (maze || MapName == "07_archives_cellar") WaterEffects = new CellarWater();
                 TranslucentSort = HplTranslucentSort.Create(renderers, transform);
                 HplTranslucentLightLevel.Create(renderers, transform);
             }
@@ -658,6 +675,7 @@ namespace RTXMnesia.ScriptApi
             // PostUpdate message: cScene::PostUpdate → cWorld::Update → iPhysicsWorld::Update.
             if (player != null && !IsBenchmark) player.StepPhysics(timeStep);
             for (int i = 0; i < _enemies.Count; i++) _enemies[i].StepBody(timeStep);
+            WaterEffects?.Step(this, timeStep);
             PhysicsWorld.BeforeSimulate(timeStep);
         }
 

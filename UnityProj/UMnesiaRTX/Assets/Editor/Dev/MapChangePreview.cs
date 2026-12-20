@@ -44,10 +44,15 @@ namespace RTXMnesia.EditorDev
             try
             {
                 if (!Application.isBatchMode) throw new InvalidOperationException("Map change preview is batch-only.");
-                MainMenuConverter.ConfigureBuildScenes();
-                LoadScreenConverter.ConvertBatch();
-                if (HplMapChangeScene("01_old_archives") == null) throw new InvalidOperationException("01_old_archives is not imported");
-                EditorSceneManager.OpenScene(HplGameUi.FirstLevelScene, OpenSceneMode.Single);
+                if (Dev.HplMapChangePreviewProbe.MazeCheck)
+                    EditorSceneManager.OpenScene(HplMapChangeScene("08_cellar_maze"), OpenSceneMode.Single);
+                else
+                {
+                    MainMenuConverter.ConfigureBuildScenes();
+                    LoadScreenConverter.ConvertBatch();
+                    if (HplMapChangeScene("01_old_archives") == null) throw new InvalidOperationException("01_old_archives is not imported");
+                    EditorSceneManager.OpenScene(HplGameUi.FirstLevelScene, OpenSceneMode.Single);
+                }
                 SessionState.SetInt(Dev.HplMapChangePreviewProbe.ExitCodeKey, 1);
                 SessionState.SetFloat(Start, (float)EditorApplication.timeSinceStartup);
                 SessionState.SetBool(Pending, true);

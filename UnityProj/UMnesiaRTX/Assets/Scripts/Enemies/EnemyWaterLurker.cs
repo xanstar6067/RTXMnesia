@@ -14,6 +14,7 @@ namespace RTXMnesia.Enemies
     /// </summary>
     public sealed class EnemyWaterLurker : HplEnemy
     {
+        internal Vector3? WakeOrigin;
         enum Splash { Walk, Run, Eat, Attack }
 
         float _playerDetectionHeight, _eatDamage, _afterAttackPauseTime;
@@ -432,6 +433,7 @@ namespace RTXMnesia.Enemies
         /// <summary>cLuxEnemy_WaterLurker::SplashWater: the type's particle system 70 cm above the feet and its sound.</summary>
         void SplashWater(Splash type)
         {
+            Map.WaterEffects?.Splash(Body.FeetPosition, type == Splash.Attack ? 2.4f : type == Splash.Run ? 1.35f : 0.85f);
             string ps = _splashPS[(int)type];
             if (ps != "" && Map.ParticleWorld != null)
             {

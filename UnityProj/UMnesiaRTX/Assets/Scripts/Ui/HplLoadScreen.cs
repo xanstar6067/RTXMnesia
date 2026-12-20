@@ -60,6 +60,8 @@ namespace RTXMnesia.Ui
 
         /// <summary>The screen covers the game (loading, or the text after loading): the map does not update.</summary>
         public static bool Active => Current != null;
+        internal bool PauseOnExit { get; set; }
+        string _fromMap;
 
         /// <summary>The game's music while no map holds it (the scenes switch).</summary>
         public Sound.HplMusicHandler Music;
@@ -99,6 +101,7 @@ namespace RTXMnesia.Ui
 
         void Init(HplMap from)
         {
+            _fromMap = from.MapName;
             _assets = Resources.Load<HplLoadScreenAssets>(from.Campaign.ResourceName(HplLoadScreenAssets.ResourceName));
             if (_assets == null) Debug.LogError("[RTXMnesia] Load screen resources missing (run Import > Level or Import > Load screen resources)");
             _language = from.language;
@@ -175,6 +178,7 @@ namespace RTXMnesia.Ui
                 if (wanted > loadTime) _extraTime = wanted - loadTime;
             }
             Time.timeScale = 0f;
+            map.GameUi?.RecordClockEvent($"Загружена карта из {_fromMap}");
             if (map.player != null) map.player.SetUiInputBlocked(true);
         }
 
@@ -233,6 +237,8 @@ namespace RTXMnesia.Ui
                     Player.AmnesiaPlayer.LockCursor(true);
                 }
                 _map.sound?.PlayGuiSoundData(_endSound, Sound.SoundEntryType.Gui);
+                _map.GameUi?.WatchFirstStep(PauseOnExit);
+                if (PauseOnExit) _map.GameUi?.Pause();
             }
             if (Application.isPlaying) Destroy(gameObject);
             else DestroyImmediate(gameObject);

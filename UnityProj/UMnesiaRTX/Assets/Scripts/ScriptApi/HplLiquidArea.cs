@@ -185,6 +185,7 @@ namespace RTXMnesia.ScriptApi
         /// <summary>cLuxArea_Liquid::SplashEffect: the impact of the liquid's material at the speed, on the surface.</summary>
         void SplashEffect(HplMap map, float speed, Vector3 position)
         {
+            if (speed > 0.1f) map.WaterEffects?.Splash(position, Mathf.Clamp(speed * 0.24f, 0.25f, 1.4f));
             if (_material == null) return;
             var impact = _material.GetImpactDataFromSpeed(speed);
             if (impact == null) return;
