@@ -183,6 +183,7 @@ namespace RTXMnesia.Dev
                     // still image to compare shadows).
                     RTXMnesia.Particles.HplParticleSystem.RendererRoot.gameObject.SetActive(!mode.Contains("noparticles"));
                     HplRayTracing.MaxPunctualSamples = mode.Contains("maxrays4") ? 4 : 2;
+                    HplRayTracing.AdaptiveShadowSamples = !mode.Contains("origsh") && !mode.Contains("maxrays4");
                     ApplyPrisonNorthCheckpointPreview(map, mode);
                     ApplyCisternEntranceWaterPreview(map, mode);
                     ApplyCisternLightingPreview(map, mode);
@@ -747,7 +748,8 @@ namespace RTXMnesia.Dev
                         if (Vector3.Distance(light.transform.position, feet) > l.range + 2f) continue;
                         bool traced = light.TryGetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(out var hd) && hd.useRayTracedShadows;
                         report.AppendLine($"    {light.name}: {l.type} {l.intensity:0.##} {l.lightUnit} range={l.range:0.##} shadows={l.shadows} " +
-                                          $"traced={traced} share={HplLightAnalysis.Importance(light):0.000} shape={l.shapeRadius:0.###} added={light.enhancedAdded} hand={light.handHeld} hpl={HplSpace.Position(light.transform.position)}");
+                                          $"traced={traced} share={HplLightAnalysis.Importance(light):0.000} shape={l.shapeRadius:0.###} added={light.enhancedAdded} hand={light.handHeld} hpl={HplSpace.Position(light.transform.position)}" +
+                                          (traced ? $" samples={hd.numRayTracingSamples} filter={hd.filterSizeTraced}" : ""));
                     }
                 }
             }
@@ -755,6 +757,7 @@ namespace RTXMnesia.Dev
             HplEnhancedEmission.Enabled = true;
             RTXMnesia.Particles.HplParticleSystem.RendererRoot.gameObject.SetActive(true);
             HplRayTracing.MaxPunctualSamples = 2;
+            HplRayTracing.AdaptiveShadowSamples = true;
             HplEnhancedEmission.GainScale = 1f;
             yield return SetLantern(map, false);
             yield return VerifyThunder(map, user, report);

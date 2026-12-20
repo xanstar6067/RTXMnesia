@@ -287,9 +287,11 @@ namespace RTXMnesia.ScriptApi
             ConnectBillboards(transform);
             CreateSoundEntities(transform);
             CreateParticleSystems(transform);
+            string placementMap = MapName;
             foreach (var entity in GetComponentsInChildren<AmnesiaEntity>(true))
             {
                 if (IsTemplate(entity.transform)) continue;
+                HplPropPlacement.Apply(placementMap, entity.transform);
                 if (entity.entityType == "Enemy_Grunt" || entity.entityType == "Enemy_WaterLurker")
                 {
                     // iLuxEnemyLoader (LuxBase.cpp: Enemy_Grunt, Enemy_WaterLurker). The man pig (Enemy_ManPig) has

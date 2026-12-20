@@ -445,7 +445,9 @@ namespace RTXMnesia.ScriptApi
             }
 
             // Entities setup.
-            foreach (var (e, data) in loaded) LoadFull(map, e, data);
+            string level = map.MapName;
+            foreach (var (e, data) in loaded)
+                if (!HplPropPlacement.OutsideLevel(level, e.Name)) LoadFull(map, level, e, data);
             if (!s.full)
             {
                 // The fresh scene still contains the intact prop. Remove it without breaking it again.
@@ -484,7 +486,7 @@ namespace RTXMnesia.ScriptApi
             }
         }
 
-        static void LoadFull(HplMap map, HplEntity e, SavedFullEntity f)
+        static void LoadFull(HplMap map, string level, HplEntity e, SavedFullEntity f)
         {
             HplFieldBag.Restore(e, typeof(HplEntity), f.fields, ExplicitFields);
             e.SetActive(f.active);
@@ -507,6 +509,7 @@ namespace RTXMnesia.ScriptApi
             {
                 var body = prop.PhysicsBodies[i];
                 var b = f.bodies[i];
+                if (HplPropPlacement.UseScenePose(map, level, prop.Name, body, b)) continue;
                 body.SetPose(b.position, b.rotation);
                 body.LinearVelocity = b.linearVelocity;
                 body.AngularVelocity = b.angularVelocity;

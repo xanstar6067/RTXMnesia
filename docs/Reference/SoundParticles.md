@@ -1,5 +1,7 @@
 # Звук и частицы
 
+- В Unity 6000.7.1f1 у `HplParticleEmitter` убрана запись устаревшего `Renderer.allowOcclusionWhenDynamic`. Все 40 импортированных сцен имеют пустую ссылку на запечённые данные Occlusion Culling. Маска трассировки частиц осталась выключенной.
+
 > Вынесено из CLAUDE.md (2026-10-25) без изменений текста; перекрёстные ссылки «см. «Раздел»» ищи по заголовкам в `docs/Reference/`. Индекс — в CLAUDE.md.
 
 ## Звук (часть шага 6, Assets/Scripts/Sound, namespace RTXMnesia.Sound)

@@ -30,12 +30,13 @@ namespace RTXMnesia.Hpl
         /// The penumbra of a candle (1.2 cm) or a torch (6 cm) is a few pixels wide and its rays go almost the same
         /// way: one is enough. Larger sources (ovens and fires 15 cm, the spread flames of a chandelier up to 0.5 m)
         /// get two, also at Ultra: the chandeliers' 4 were 8 of the 10 shadow dispatches in the hall of 00_rainy_hall,
-        /// and the denoiser leaves no visible difference (docs/RtPerformance.md, "Люстры: 2 луча"). Area lights keep
-        /// the level's count.
+        /// and the denoiser leaves no visible difference (docs/RtPerformance.md, "Люстры: 2 луча").
         /// </summary>
         public const float OneSampleRadius = 0.08f;
         /// <summary>Debug (the probe's "maxrays4" mode): the earlier 4 rays of large sources at Ultra.</summary>
         public static int MaxPunctualSamples = 2;
+        /// <summary>Lighting probe: compare with the full sample count and filter for every selected light.</summary>
+        public static bool AdaptiveShadowSamples = true;
         public static int SamplesFor(float sourceRadius, int level) =>
             Mathf.Min(ShadowSamples[level], sourceRadius <= OneSampleRadius ? 1 : MaxPunctualSamples);
         /// <summary>
@@ -160,7 +161,8 @@ namespace RTXMnesia.Hpl
         const float RankTime = 3.2f;
         static readonly Dictionary<AmnesiaLight, float> s_seen = new();
         static readonly Dictionary<AmnesiaLight, float> s_rank = new();
-        static readonly Dictionary<Light, float> s_radius = new();
+        static readonly Dictionary<Light, (float radius, int filter)> s_original = new();
+        static readonly HashSet<AmnesiaLight> s_minor = new();
         static int s_frame = -1;
 
         public static void Apply(HplUserSettings s)
@@ -379,11 +381,12 @@ namespace RTXMnesia.Hpl
             // Lights of an unloaded map.
             s_traced.RemoveWhere(l => l == null);
             if (s_seen.Count > 256) { s_seen.Clear(); s_rank.Clear(); }
-            if (s_radius.Count > s_traced.Count)
+            if (s_original.Count > s_traced.Count + s_hand.Count)
             {
                 var gone = new List<Light>();
-                foreach (var hd in s_radius.Keys) if (hd == null) gone.Add(hd);
-                foreach (var hd in gone) s_radius.Remove(hd);
+                foreach (var hd in s_original.Keys) if (hd == null) gone.Add(hd);
+                foreach (var hd in gone) s_original.Remove(hd);
+                s_minor.RemoveWhere(l => l == null);
             }
             // The lantern first: it keeps its slot, the map lights share the rest of HDRP's slots.
             int hand = 0;
@@ -452,20 +455,37 @@ namespace RTXMnesia.Hpl
             }
             if (on)
             {
-                if (!s_radius.ContainsKey(unityLight)) s_radius[unityLight] = unityLight.shapeRadius;
+                s_original.TryAdd(unityLight, (unityLight.shapeRadius, hd.filterSizeTraced));
                 // Area lights have their size; the enhanced lighting gives its lights their own source radius.
-                if (unityLight.type is LightType.Point or LightType.Spot or LightType.Pyramid or LightType.Box)
-                    unityLight.shapeRadius = light.tracedSourceRadius >= 0f ? light.tracedSourceRadius : SourceRadius;
-                // Area lights keep the level's count: their size is their shape.
                 bool punctual = unityLight.type is LightType.Point or LightType.Spot or LightType.Pyramid or LightType.Box;
-                hd.numRayTracingSamples = punctual ? SamplesFor(unityLight.shapeRadius, Shadows) : ShadowSamples[Shadows];
+                if (punctual)
+                    unityLight.shapeRadius = light.tracedSourceRadius >= 0f ? light.tracedSourceRadius : SourceRadius;
+                // A dispatch covers the entire image even for a window lighting a small patch in the distance.
+                // Use the smoothed share before the selection bonus. Hysteresis keeps the filter from changing
+                // on every grid shift. A momentary miss during TracedHold retains the previous quality.
+                int samples = punctual ? SamplesFor(unityLight.shapeRadius, Shadows) : ShadowSamples[Shadows];
+                if (!AdaptiveShadowSamples || light.handHeld || Shadows < 3) s_minor.Remove(light);
+                else if (s_rank.TryGetValue(light, out float share) && share > 0f)
+                {
+                    if (share < 0.012f) s_minor.Add(light);
+                    else if (share > 0.018f) s_minor.Remove(light);
+                }
+                bool minor = s_minor.Contains(light);
+                hd.numRayTracingSamples = minor ? 1 : samples;
+                int filter = s_original[unityLight].filter;
+                hd.filterSizeTraced = minor && punctual ? Mathf.Min(6, filter) : filter;
                 hd.filterTracedShadow = true;
                 if (!hd.useRayTracedShadows) hd.useRayTracedShadows = true;
             }
             else
             {
                 if (hd.useRayTracedShadows) hd.useRayTracedShadows = false;
-                if (s_radius.TryGetValue(unityLight, out float radius)) { unityLight.shapeRadius = radius; s_radius.Remove(unityLight); }
+                s_minor.Remove(light);
+                if (s_original.Remove(unityLight, out var saved))
+                {
+                    unityLight.shapeRadius = saved.radius;
+                    hd.filterSizeTraced = saved.filter;
+                }
             }
         }
 
@@ -492,7 +512,8 @@ namespace RTXMnesia.Hpl
             s_traced.Clear();
             s_hand.Clear();
             TracedHandLights = 0;
-            s_radius.Clear();
+            s_original.Clear();
+            s_minor.Clear();
             TracedLights = ShadowedLights = 0;
         }
     }
