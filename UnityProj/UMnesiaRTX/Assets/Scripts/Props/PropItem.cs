@@ -20,6 +20,7 @@ namespace RTXMnesia.Props
 
         /// <summary>cLuxProp_Item::GetItemType: the inventory item type name.</summary>
         public string ItemType => _itemType;
+        public bool ShowPickupGlow => _itemType is not ("Note" or "Diary");
 
         public string SubItemTypeName => _subItemTypeName;
         public string ImageFile => _imageFile;
@@ -93,7 +94,7 @@ namespace RTXMnesia.Props
         /// </summary>
         protected override void UpdatePropSpecific(float timeStep)
         {
-            if (InteractionDisabled || Map.player == null || PhysicsBodies.Count == 0) return;
+            if (!ShowPickupGlow || InteractionDisabled || Map.player == null || PhysicsBodies.Count == 0) return;
             Vector3 camera = Map.player.LogicCameraPosition, body = PhysicsBodies[0].Position;
             camera.y = 0f;
             body.y = 0f;

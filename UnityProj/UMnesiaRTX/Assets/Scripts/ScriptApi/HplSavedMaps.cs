@@ -514,6 +514,7 @@ namespace RTXMnesia.ScriptApi
                 body.LinearVelocity = b.linearVelocity;
                 body.AngularVelocity = b.angularVelocity;
             }
+            HplPropPlacement.RecoverDrawers(level, prop);
             for (int i = 0; i < prop.Joints.Count && i < f.joints.Count; i++)
             {
                 var joint = prop.Joints[i];

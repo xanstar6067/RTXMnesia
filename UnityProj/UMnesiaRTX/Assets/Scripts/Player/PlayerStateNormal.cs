@@ -74,7 +74,7 @@ namespace RTXMnesia.Player
 
         /// <summary>iLuxPlayerState_DefaultBase::ShowOutlineOnEntity: items that can be picked up.</summary>
         protected virtual bool ShowOutlineOnEntity(HplEntity entity, HplPhysicsBody body) =>
-            entity is Props.PropItem && entity.CanInteract(body) && !entity.InteractionDisabled;
+            entity is Props.PropItem { ShowPickupGlow: true } && entity.CanInteract(body) && !entity.InteractionDisabled;
 
         /// <summary>
         /// cLuxClosestEntityCallback: the nearest body along the ray. Inactive entities, characters and areas or

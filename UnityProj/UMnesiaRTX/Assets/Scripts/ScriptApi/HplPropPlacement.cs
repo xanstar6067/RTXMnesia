@@ -23,6 +23,10 @@ namespace RTXMnesia.ScriptApi
                 entity.gameObject.SetActive(false);
                 return;
             }
+            // The tilted drawer can fall through the thin rim of its neighbour. Start it flat beside it.
+            if (map == "10_daniels_room" && name == "chest_of_drawers_nice_broken_1")
+                foreach (var part in entity.GetComponentsInChildren<AmnesiaBody>(true))
+                    if (part.hplId == 32) part.transform.SetPositionAndRotation(DrawerPosition, DrawerRotation);
             // The axle is concentric with roof_wheel_1. It belongs to the static ceiling mount,
             // but has mass and no joint. The two scripted wheels remain separate and rotate as before.
             if (map == "01_cells" && name == "roof_mount_1")
@@ -121,6 +125,30 @@ namespace RTXMnesia.ScriptApi
                 _ => default
             };
             if (offset != Vector3.zero) entity.position += HplSpace.Direction(offset);
+        }
+
+        static Vector3 DrawerPosition => HplSpace.Position(new Vector3(11.39f, 0.32f, 13.37f));
+        static Quaternion DrawerRotation => HplSpace.Rotation(new Vector3(0, -0.035f, 0));
+
+        public static void RecoverDrawers(string level, HplProp prop)
+        {
+            if (level != "10_daniels_room" || prop.Name != "chest_of_drawers_nice_broken_1") return;
+            var loose = prop.GetBodyFromId(32);
+            var other = prop.GetBodyFromId(34);
+            if (loose == null || other == null || (loose.Position - DrawerPosition).sqrMagnitude > 1f ||
+                (other.HplPosition - new Vector3(11.66f, 0.1f, 12.02f)).sqrMagnitude > 0.09f) return;
+            foreach (var a in loose.Colliders)
+                foreach (var b in other.Colliders)
+                    if (Physics.ComputePenetration(a, a.transform.position, a.transform.rotation,
+                        b, b.transform.position, b.transform.rotation, out _, out float depth) && depth > 0.01f)
+                    {
+                        loose.SetPose(DrawerPosition, DrawerRotation);
+                        loose.LinearVelocity = loose.AngularVelocity = Vector3.zero;
+                        // The restored bottom extends into papers lying beneath the second drawer.
+                        other.SetPose(other.Position + Vector3.up * 0.04f, other.Rotation);
+                        other.LinearVelocity = other.AngularVelocity = Vector3.zero;
+                        return;
+                    }
         }
 
         // Old saves may be many kilometres below a one-sided floor, or still vibrating in the shelf.

@@ -26,7 +26,8 @@ namespace RTXMnesia.Dynamics
             "castle_arched01_broken", "cellar_wood01_broken", "mansion_broken", "prison_broken",
             "prison_section_broken", "sewer_arched_broken", "brick", "coal",
             "sledge", "two_man_saw", "wooden_board03", "chair_metal",
-            "chair_wood", "chair_wood02", "chair_wood02_broken", "chest_of_drawers_nice_broken",
+            // Keep the five authored boxes of chest_of_drawers_nice_broken. Fitting drops a wall and the floor.
+            "chair_wood", "chair_wood02", "chair_wood02_broken",
             "chest_of_drawers_simple_broken", "crank_wood_no_mount_item", "padlock_broken", "rock_small",
             "wooden_boards_block_broken", "bone_saw", "coins_large", "crowbar",
             "glass_container", "glass_container_filled", "hand_drill_part01", "hand_drill_part02",

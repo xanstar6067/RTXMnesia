@@ -11,6 +11,62 @@ namespace RTXMnesia.EditorDev
 {
     public static class ShardTests
     {
+        public static void DanielsRoom()
+        {
+            if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
+            AudioListener.volume = 0f;
+            var mode = Physics.simulationMode;
+            try
+            {
+                Physics.simulationMode = SimulationMode.Script;
+                CheckDanielsRoom(null);
+                string path = Environment.GetEnvironmentVariable("RTXMNESIA_DRAWER_SAVE");
+                if (!string.IsNullOrEmpty(path))
+                    CheckDanielsRoom(JsonUtility.FromJson<SaveGame>(System.IO.File.ReadAllText(path)).map);
+            }
+            finally { Physics.simulationMode = mode; }
+        }
+
+        static void CheckDanielsRoom(SavedMap save)
+        {
+            var map = Open("10_daniels_room", true);
+            if (save != null) HplSavedMaps.Apply(map, save);
+            Physics.SyncTransforms();
+            if (save == null)
+            {
+                CheckPage(new(-10.222f, 1.763f, 13.542f), new(0.296f, -0.726f, 0.621f), "diary_paper01_2");
+                CheckPage(new(-22.085f, 1.754f, 13.904f), new(-0.061f, -0.88f, 0.471f), "diary_paper01_1");
+            }
+            foreach (var item in map.Entities.OfType<PropItem>())
+                if (item.ShowPickupGlow == (item.ItemType is "Note" or "Diary"))
+                    throw new Exception("Wrong pickup glow " + item.Name);
+            var chest = (PropObject)map.GetEntityByName("chest_of_drawers_nice_broken_1");
+            var drawers = chest.PhysicsBodies.Where(b => b.Data.hplId is 32 or 34).ToArray();
+            if (drawers.Length != 2 || drawers.Any(b => b.Colliders.Length != 5 || !b.Collide)) throw new Exception("Missing loose drawers");
+            for (int step = 0; step <= 300; step++)
+            {
+                if (step > 0) map.PhysicsWorld.Step(Time.fixedDeltaTime);
+                if (step != 0 && step != 300) continue;
+                Physics.SyncTransforms();
+                foreach (var b in drawers)
+                {
+                    var hit = PropPlacementAudit.Deepest(b);
+                    Debug.Log($"DRAWER {step} {b.Data.hplId} {b.HplPosition} {hit} sleeping={b.Rigidbody.IsSleeping()}");
+                    if (hit.mm > 5f || (step == 300 && !b.Rigidbody.IsSleeping()))
+                        throw new Exception("Drawer overlap or unstable pose");
+                }
+            }
+        }
+
+        static void CheckPage(Vector3 camera, Vector3 direction, string name)
+        {
+            PlayerStateNormal.GetClosestEntity(camera, direction.normalized, 20f, out float distance,
+                out var body, out var entity);
+            if (entity is not PropItem item || item.Name != name || item.ShowPickupGlow ||
+                distance > item.MaxFocusDistance || !item.CanInteract(body))
+                throw new Exception($"Diary focus {name}: {entity?.Name} at {distance}");
+        }
+
         public static void Study()
         {
             if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
