@@ -264,12 +264,14 @@ namespace RTXMnesia.Dev
                     // "classicspec": the enhanced materials (and their relief copies) with the specular of their classic
                     // material (LitSpecular, its F0 colour and map), for comparing the grey sheen of F0 0.04. Copies only.
                     var swapped = new List<(Renderer renderer, Material[] materials)>();
+                    Dictionary<Material, Material> copies = null;
                     // "classicheight": materials without mesh relief take the classic POM (HPL height map and amplitude);
                     // "classicnormal": the classic normal map.
                     bool useClassicSpec = mode.Contains("classicspec"), useClassicHeight = mode.Contains("classicheight"), useClassicNormal = mode.Contains("classicnormal");
-                    if (useClassicSpec || useClassicHeight || useClassicNormal)
+                    bool noPom = mode.Contains("nopom");
+                    if (useClassicSpec || useClassicHeight || useClassicNormal || noPom)
                     {
-                        var copies = new Dictionary<Material, Material>();
+                        copies = new Dictionary<Material, Material>();
                         foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
                         {
                             var mats = r.sharedMaterials; bool any = false;
@@ -278,6 +280,8 @@ namespace RTXMnesia.Dev
                                 var m = mats[i];
                                 var classic = m != null ? HplEnhancedTextures.ClassicMaterial(HplEnhancedRelief.SurfaceMaterial(m)) : null;
                                 if (classic == null || classic == m || classic.shader != m.shader || !classic.HasProperty("_SpecularColor")) continue;
+                                if (noPom && !useClassicSpec && !useClassicHeight && !useClassicNormal &&
+                                    (!m.HasProperty("_DisplacementMode") || m.GetFloat("_DisplacementMode") != 2)) continue;
                                 if (!copies.TryGetValue(m, out var copy))
                                 {
                                     copy = new Material(m) { name = m.name + " (classic parts)", hideFlags = HideFlags.HideAndDontSave };
@@ -294,6 +298,7 @@ namespace RTXMnesia.Dev
                                         foreach (string p in new[] { "_DisplacementMode", "_HeightPoMAmplitude", "_HeightAmplitude", "_HeightCenter" })
                                             copy.SetFloat(p, classic.GetFloat(p));
                                     }
+                                    if (noPom && !relief) copy.SetFloat("_DisplacementMode", 0);
                                     if (useClassicNormal && !relief)
                                     {
                                         copy.SetTexture("_NormalMap", classic.GetTexture("_NormalMap"));
@@ -494,6 +499,7 @@ namespace RTXMnesia.Dev
                     }
                     foreach (var l in hidden) if (l != null) l.enabled = true;
                     foreach (var (r, mats) in swapped) if (r != null) r.sharedMaterials = mats;
+                    if (copies != null) foreach (var copy in copies.Values) Destroy(copy);
                     var previous = RenderTexture.active;
                     RenderTexture.active = rt;
                     var image = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
