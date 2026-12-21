@@ -85,11 +85,18 @@ namespace RTXMnesia.Dynamics
                 return new Collider[] { hull };
             }
 
-            return FitCompound(body, old, meshes, !thinFragments);
+            // Loose, tightly packed shards can eject each other if a face bridges two pieces.
+            bool fitFaces = gear || Path.GetFileNameWithoutExtension(file) is
+                "chest_of_drawers_simple_broken" or "chair_wood" or "chair_wood02" or "chair_wood02_broken" or
+                "chair_metal" or "saw" or "bone_saw" or "sledge" or "chisel" or "shovel" or
+                "wood_box01_broken" or "wood_box02_broken" or "wood_box_small01_broken" or
+                "wood_box_small01_broken_nolife" or "barrel01" or "sewer_arched_broken" or
+                "control_room_chain_weight" or "control_room_chain_weight02" or "control_room_pipe02" or "control_room_pipe03";
+            return FitCompound(body, old, meshes, !thinFragments, fitFaces);
         }
 
         // Fit separate pieces in the authored orientations to retain the openings of gears and other props.
-        static Collider[] FitCompound(AmnesiaBody body, Collider[] old, MeshFilter[] meshes, bool allowEnvelope)
+        static Collider[] FitCompound(AmnesiaBody body, Collider[] old, MeshFilter[] meshes, bool allowEnvelope, bool fitFaces)
         {
             var frames = new Matrix4x4[old.Length];
             var inverseFrames = new Matrix4x4[old.Length];
@@ -113,38 +120,68 @@ namespace RTXMnesia.Dynamics
                     else authored.Encapsulate(point);
                 }
             }
-            var points = meshes.SelectMany(f =>
+            var vertices = meshes.Select(f =>
             {
                 var matrix = rootFromWorld * f.transform.localToWorldMatrix;
-                return f.sharedMesh.vertices.Select(matrix.MultiplyPoint3x4);
+                return f.sharedMesh.vertices.Select(matrix.MultiplyPoint3x4).ToArray();
             }).ToArray();
-            if (points.Length == 0) return null;
-            Bounds visual = new(points[0], Vector3.zero);
-            foreach (var point in points) visual.Encapsulate(point);
+            var first = vertices.FirstOrDefault(v => v.Length != 0);
+            if (first == null) return null;
+            Bounds visual = new(first[0], Vector3.zero);
+            foreach (var mesh in vertices)
+                foreach (var point in mesh) visual.Encapsulate(point);
             Vector3 offset = visual.center - authored.center;
             // Use the center delta only to assign vertices to corresponding pieces on badly shifted props.
             if (offset.magnitude < authored.size.magnitude * 0.2f) offset = Vector3.zero;
-            foreach (var point in points)
+            // A panel's corners can all be closer to its neighbours. Assign whole triangles
+            // to one convex piece so the interior remains solid even across a shared edge.
+            for (int m = 0; m < meshes.Length; m++)
             {
-                float nearest = float.PositiveInfinity;
-                int best = 0;
-                Vector3 reference = point - offset;
-                for (int i = 0; i < old.Length; i++)
+                var v = vertices[m];
+                var ranks = fitFaces ? new float[v.Length * old.Length] : null;
+                void Include(int piece, Vector3 vertex)
                 {
-                    Vector3 local = inverseFrames[i].MultiplyPoint3x4(reference);
-                    Vector3 surface = frames[i].MultiplyPoint3x4(source[i].ClosestPoint(local));
-                    Vector3 center = frames[i].MultiplyPoint3x4(source[i].center);
-                    float rank = (reference - surface).sqrMagnitude + 0.01f * (reference - center).sqrMagnitude;
-                    if (rank >= nearest) continue;
-                    best = i;
-                    nearest = rank;
+                    Vector3 p = inverseFrames[piece].MultiplyPoint3x4(vertex);
+                    piecePoints?[piece].Add(p);
+                    if (used[piece]) target[piece].Encapsulate(p);
+                    else target[piece] = new Bounds(p, Vector3.zero);
+                    used[piece] = true;
                 }
-                Vector3 fitPoint = inverseFrames[best].MultiplyPoint3x4(point);
-                piecePoints?[best].Add(fitPoint);
-                if (used[best]) target[best].Encapsulate(fitPoint);
-                else target[best] = new Bounds(fitPoint, Vector3.zero);
-                used[best] = true;
+                for (int j = 0; j < v.Length; j++)
+                {
+                    Vector3 reference = v[j] - offset;
+                    int best = 0;
+                    float nearest = float.PositiveInfinity;
+                    for (int i = 0; i < old.Length; i++)
+                    {
+                        Vector3 local = inverseFrames[i].MultiplyPoint3x4(reference);
+                        Vector3 surface = frames[i].MultiplyPoint3x4(source[i].ClosestPoint(local));
+                        Vector3 center = frames[i].MultiplyPoint3x4(source[i].center);
+                        float rank = (reference - surface).sqrMagnitude + (fitFaces ? 0.001f : 0.01f) * (reference - center).sqrMagnitude;
+                        if (fitFaces) ranks[j * old.Length + i] = rank;
+                        else if (rank < nearest) { best = i; nearest = rank; }
+                    }
+                    if (!fitFaces) Include(best, v[j]);
+                }
+                if (!fitFaces) continue;
+                var triangles = meshes[m].sharedMesh.triangles;
+                for (int t = 0; t < triangles.Length; t += 3)
+                {
+                    float nearest = float.PositiveInfinity;
+                    int best = 0;
+                    for (int i = 0; i < old.Length; i++)
+                    {
+                        float rank = ranks[triangles[t] * old.Length + i] + ranks[triangles[t+1] * old.Length + i]
+                            + ranks[triangles[t+2] * old.Length + i];
+                        if (rank >= nearest) continue;
+                        best = i;
+                        nearest = rank;
+                    }
+                    for (int j = t; j < t + 3; j++)
+                        Include(best, v[triangles[j]]);
+                }
             }
+            if (!used.Contains(true)) return null;
             var result = new List<Collider>(old.Length);
             for (int i = 0; i < old.Length; i++)
             {

@@ -43,6 +43,14 @@ namespace RTXMnesia.EditorDev
             var chest = (PropObject)map.GetEntityByName("chest_of_drawers_nice_broken_1");
             var drawers = chest.PhysicsBodies.Where(b => b.Data.hplId is 32 or 34).ToArray();
             if (drawers.Length != 2 || drawers.Any(b => b.Colliders.Length != 5 || !b.Collide)) throw new Exception("Missing loose drawers");
+            if (save == null)
+            {
+                var simple = (PropObject)map.GetEntityByName("chest_of_drawers_simple_broken_1");
+                var loose = simple.PhysicsBodies.Where(b => b.Data.hplId is 30 or 31 or 32).ToArray();
+                if (loose.Length != 3 || loose.Any(b => b.Colliders.Length != 5 || !b.Collide))
+                    throw new Exception("Missing simple drawer panels");
+                drawers = drawers.Concat(loose).ToArray();
+            }
             for (int step = 0; step <= 300; step++)
             {
                 if (step > 0) map.PhysicsWorld.Step(Time.fixedDeltaTime);

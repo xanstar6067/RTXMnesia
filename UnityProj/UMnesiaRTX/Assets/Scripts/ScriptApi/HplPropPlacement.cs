@@ -27,6 +27,16 @@ namespace RTXMnesia.ScriptApi
             if (map == "10_daniels_room" && name == "chest_of_drawers_nice_broken_1")
                 foreach (var part in entity.GetComponentsInChildren<AmnesiaBody>(true))
                     if (part.hplId == 32) part.transform.SetPositionAndRotation(DrawerPosition, DrawerRotation);
+            if (map == "10_daniels_room" && name == "chest_of_drawers_simple_broken_1")
+                foreach (var part in entity.GetComponentsInChildren<AmnesiaBody>(true))
+                    if (part.hplId == 30) part.transform.position += HplSpace.Direction(new Vector3(0, 0.05f, 0.17f));
+            // Pre-broken box on the desk. Separate the six fragments without scaling them.
+            if (map == "10_daniels_room" && name == "wood_box_small01_broken_1")
+                foreach (var part in entity.GetComponentsInChildren<AmnesiaBody>(true))
+                    part.transform.position += HplSpace.Direction(new Vector3(
+                        part.hplId is 25 or 28 or 30 ? 0.06f : -0.06f,
+                        part.hplId switch { 29 or 30 => 0.02f, 27 => 0.16f, _ => 0.12f },
+                        part.hplId is 25 or 26 ? -0.13f : 0));
             // The axle is concentric with roof_wheel_1. It belongs to the static ceiling mount,
             // but has mass and no joint. The two scripted wheels remain separate and rotate as before.
             if (map == "01_cells" && name == "roof_mount_1")
@@ -70,6 +80,10 @@ namespace RTXMnesia.ScriptApi
                 // Centre the loop around the beam, with the three loose links clear of its side.
                 ("05_wine_cellar", "chain_beam_3" or "chain_beam_4" or "chain_beam_5") => new(0, 0, 0.18f),
                 ("05_wine_cellar", "chain_beam_6" or "chain_beam_7") => new(0, 0, -0.18f),
+                ("04_wine_cellar_lab", "chair_wood_5") => new(0.02f, 0.04f, -0.07f),
+                ("08_cellar_maze", "bag01_5") => new(-0.56f, 0.32f, 0),
+                ("08_cellar_maze", "chair_wood_2") => new(0.1f, 0.04f, 0),
+                ("13_machine_room", "chair_wood_1") => new(-0.12f, 0.035f, 0),
                 ("06_distillery", "wood_box02_2") => new(1.05f, 0.01f, 0),
                 ("10_daniels_room", "book01_6") => new(0.004f, 0.015f, -0.014f),
                 ("10_daniels_room", "arabic_statue_1") => new(0, 0.03f, 0),
@@ -79,12 +93,14 @@ namespace RTXMnesia.ScriptApi
                 ("11_study", "vase01_2") => new(0.286f, 0.006f, 0.077f),
                 ("11_study", "book01_24") => new(-0.149f, 0.025f, 0),
                 ("12_storage", "wine01_11" or "wine01_12") => new(0, 0.052f, 0),
-                ("12_storage", "cogwheel_large_broken_2") => new(0.198f, 0.006f, 0.198f),
+                ("12_storage", "cogwheel_large_broken_2") => new(0.478f, 0.096f, 0.318f),
                 ("12_storage", "cogwheel_small_broken01_2") => new(-0.45f, 0.28f, 0),
                 ("12_storage", "cogwheel_small_broken01_3") => new(-0.271f, 0.007f, 0.157f),
                 ("12_storage", "rolled_up_carpet_2") => new(0, 0.055f, 0.172f),
                 ("12_storage", "wooden_board01_8" or "wooden_board01_10") => new(0, 0.025f, -0.07f),
                 ("12_storage", "barrel01_70") => new(0, 0.02f, 0.08f),
+                ("12_storage", "cogwheel_large_broken_4") => new(0.28f, 0.02f, -0.15f),
+                ("12_storage", "cogwheel_small_broken01_4") => new(0.13f, 0.065f, -0.09f),
                 ("15_prison_north", "bed_simple_3") => new(0.107f, 0.079f, -0.029f),
                 ("15_prison_north", "rock_debris_brown01_5") => new(0.04f, 0.01f, 0),
                 ("17_control_room", "wood_box02_5") => new(0.011f, 0.007f, 0.039f),

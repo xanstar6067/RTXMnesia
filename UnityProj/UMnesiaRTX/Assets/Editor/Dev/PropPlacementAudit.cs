@@ -22,12 +22,16 @@ namespace RTXMnesia.EditorDev
              where direction != Vector3.zero
              select direction.normalized).Distinct().ToArray();
 
-        public static void CompareMeshes()
+        public static void CompareMeshes() => CompareMeshes(false);
+        public static void CheckSurfaces() => CompareMeshes(true);
+
+        static void CompareMeshes(bool surfaces)
         {
             if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
             AudioListener.volume = 0f;
-            using var log = new StreamWriter("Logs/PropCollisionFit.tsv");
-            log.WriteLine("map\tentity\tfile\tbody\tjoints\tmiss_mm\textra_mm\tsize_mm\tdirection\tmesh_count\tshape_count");
+            using var log = new StreamWriter(surfaces ? "Logs/PropSurfaces.tsv" : "Logs/PropCollisionFit.tsv");
+            log.WriteLine(surfaces ? "map\tentity\tfile\tbody\tid\tshapes\tgap_mm\tpoint" :
+                "map\tentity\tfile\tbody\tjoints\tmiss_mm\textra_mm\tsize_mm\tdirection\tmesh_count\tshape_count");
             var verticesByMesh = new Dictionary<Mesh, Vector3[]>();
             foreach (string file in Directory.GetFiles("Assets/AmnesiaImported/Levels/maps", "*.unity", SearchOption.AllDirectories)
                          .OrderBy(f => f, StringComparer.Ordinal))
@@ -42,12 +46,19 @@ namespace RTXMnesia.EditorDev
                 if (templates != null)
                     foreach (Transform template in templates)
                         SpawnAuditTemplate(map, template.name);
+                if (surfaces) Physics.SyncTransforms();
                 foreach (var body in map.PhysicsWorld.Bodies.Where(b => !b.IsStatic && b.Collide))
                 {
                     var root = body.Data.transform;
                     var frame = Matrix4x4.TRS(root.position, root.rotation, Vector3.one).inverse;
                     var filters = root.GetComponentsInChildren<MeshFilter>(true)
                         .Where(f => f.sharedMesh != null && f.sharedMesh.isReadable && f.TryGetComponent<MeshRenderer>(out _)).ToArray();
+                    if (surfaces)
+                    {
+                        if (body.Joints.Count == 0 && (body.Colliders.Length > 1 || body.Colliders.FirstOrDefault() is BoxCollider))
+                            CheckSurface(log, scene.name, body, filters);
+                        continue;
+                    }
                     Vector3[] ReadVertices(Mesh mesh)
                     {
                         if (!verticesByMesh.TryGetValue(mesh, out var vertices))
@@ -111,6 +122,40 @@ namespace RTXMnesia.EditorDev
                 log.Flush();
                 Debug.Log($"Compared prop geometry: {scene.name}");
             }
+        }
+
+        // Outer support planes cannot detect a missing panel inside the convex hull.
+        static void CheckSurface(StreamWriter log, string scene, HplPhysicsBody body, MeshFilter[] filters)
+        {
+            var root = body.Data.transform;
+            var entity = root.GetComponentInParent<RTXMnesia.World.AmnesiaEntity>(true);
+            float worst = 0;
+            Vector3 point = default;
+            var shapes = body.Colliders.Where(c => !c.isTrigger && c.enabled && c is not MeshCollider { convex: false }).ToArray();
+            if (shapes.Length == 0) return;
+            void Sample(Vector3 p)
+            {
+                float gap = float.PositiveInfinity;
+                foreach (var c in shapes)
+                {
+                    if (c.bounds.SqrDistance(p) >= gap) continue;
+                    var q = Physics.ClosestPoint(p, c, c.transform.position, c.transform.rotation);
+                    gap = Mathf.Min(gap, (p - q).sqrMagnitude);
+                    if (gap <= worst) return;
+                }
+                worst = gap;
+                point = root.InverseTransformPoint(p);
+            }
+            foreach (var f in filters)
+            {
+                if (!f.GetComponent<MeshRenderer>().enabled) continue;
+                var v = f.sharedMesh.vertices.Select(f.transform.TransformPoint).ToArray();
+                foreach (var p in v) Sample(p);
+                var t = f.sharedMesh.triangles;
+                for (int i = 0; i < t.Length; i += 3)
+                    Sample((v[t[i]] + v[t[i+1]] + v[t[i+2]]) / 3f);
+            }
+            log.WriteLine(FormattableString.Invariant($"{scene}\t{entity?.name}\t{entity?.file}\t{body.Name}\t{body.Data.hplId}\t{shapes.Length}\t{Mathf.Sqrt(worst)*1000:F2}\t{point:F3}"));
         }
 
         const string TemplatePrefix = "__collision_audit_";
