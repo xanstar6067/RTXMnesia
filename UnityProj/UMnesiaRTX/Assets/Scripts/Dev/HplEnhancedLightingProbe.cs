@@ -812,7 +812,7 @@ namespace RTXMnesia.Dev
             var statics = root.Find("StaticObjects");
             var ceilings = new List<MeshRenderer>();
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
-                if (r.shadowCastingMode == ShadowCastingMode.Off && HplEnhancedLighting.SolidCeiling(r, planes, statics))
+                if (r.shadowCastingMode == ShadowCastingMode.Off && HplEnhancedLighting.SolidStructure(r, planes, statics))
                     ceilings.Add(r);
             var originals = new List<(AmnesiaLight data, Vector3 position, Quaternion rotation,
                 float intensity, float range, Color color, bool shadows)>();

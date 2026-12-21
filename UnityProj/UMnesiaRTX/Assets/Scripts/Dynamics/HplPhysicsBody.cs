@@ -100,6 +100,8 @@ namespace RTXMnesia.Dynamics
             }
         }
 
+        public bool Grabbed { get; internal set; }
+
         public bool Gravity
         {
             get => _gravity;
@@ -362,6 +364,9 @@ namespace RTXMnesia.Dynamics
                 // cPhysicsBodyNewton::OnUpdateCallback: buoyancy (BuoyancyDensityMul of the .ent body > 0).
                 if (BuoyancyActive && Data.buoyancyDensityMul > 0f)
                     HplBuoyancy.Apply(this, BuoyancySurfaceY, BuoyancyDensity * Data.buoyancyDensityMul);
+                // The grab PID controls the held body. Clipping its velocity between PID steps
+                // destabilizes the derivative term on slow debris (the quill in ink_bottle_broken).
+                if (Grabbed) return;
                 // It compares the length with the squared max speed and scales by
                 // its square root; kept.
                 if (Data.maxLinearSpeed > 0f)

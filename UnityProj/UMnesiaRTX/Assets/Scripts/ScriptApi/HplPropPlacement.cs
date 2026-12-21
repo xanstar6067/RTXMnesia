@@ -70,6 +70,7 @@ namespace RTXMnesia.ScriptApi
                 ("10_daniels_room", "book01_6") => new(0.004f, 0.015f, -0.014f),
                 ("10_daniels_room", "arabic_statue_1") => new(0, 0.03f, 0),
                 ("11_study", "funnel_1") => new(0, 0.1f, 0),
+                ("11_study", "shovel_1") => new(-0.25f, 0.04f, 0),
                 ("11_study", "tome01_29") => new(0, 0.052f, 0),
                 ("11_study", "vase01_2") => new(0.286f, 0.006f, 0.077f),
                 ("11_study", "book01_24") => new(-0.149f, 0.025f, 0),

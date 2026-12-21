@@ -11,6 +11,70 @@ namespace RTXMnesia.EditorDev
 {
     public static class ShardTests
     {
+        public static void Study()
+        {
+            if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
+            AudioListener.volume = 0f;
+            var mode = Physics.simulationMode;
+            try
+            {
+                Physics.simulationMode = SimulationMode.Script;
+                CheckStudy();
+            }
+            finally { Physics.simulationMode = mode; }
+        }
+
+        static void CheckStudy()
+        {
+            var map = Open("11_study", true);
+            var world = map.PhysicsWorld;
+            var shovel = world.Bodies.First(b => b.Name == "shovel_1_Body_1");
+            var chair = (PropObject)map.GetEntityByName("chair_nice02_2");
+            var ink = (PropObject)map.CreateEntity("study_ink", "ink_bottle_broken.ent",
+                new Vector3(0, 100, 0), Quaternion.identity, Vector3.one);
+            var feather = ink.PhysicsBodies.First(b => b.Data.name == "Body_2");
+            Physics.SyncTransforms();
+            float dt = Time.fixedDeltaTime;
+            if (PropPlacementAudit.Deepest(shovel).mm > 1f)
+                throw new Exception("Shovel starts inside the table");
+            for (int i = 0; i < 300; i++) world.Step(dt);
+            if (!shovel.Rigidbody.IsSleeping() || shovel.Position.y < 1f)
+                throw new Exception("Shovel did not settle on the table");
+
+            // Move the held quill, then stop. Its free flight limits used to drive the grab PID
+            // into a sustained oscillation even without contacts or further camera input.
+            var player = map.player;
+            player.PlaceAt(new Vector3(0, 100, 0), 0);
+            feather.SetPose(player.LogicCameraPosition + Vector3.forward, Quaternion.identity);
+            ink.OnInteract(feather, feather.HplPosition);
+            for (int i = 0; i < 90; i++)
+            {
+                if (i < 30) player.AddPitch(0.02f);
+                player.States.Current.PostUpdate(dt);
+                world.Step(dt);
+                if (!feather.Grabbed || feather.Gravity || feather.AngularVelocity.magnitude > 10f)
+                    throw new Exception("Unstable quill grip at step " + i);
+            }
+            if (feather.LinearVelocity.magnitude > 0.01f || feather.AngularVelocity.magnitude > 0.05f)
+                throw new Exception("Quill still moving after camera stopped");
+            player.States.Current.OnDoAction(PlayerAction.Interact, false);
+            world.Step(dt);
+            if (feather.Grabbed || !feather.Gravity || feather.LinearVelocity.y >= 0f)
+                throw new Exception("Quill did not resume falling");
+
+            // Isolate launch speed from wall contacts and gravity using the real chair template.
+            player.PlaceAt(new Vector3(5, 100, 0), 0);
+            var body = chair.PhysicsBodies.Single();
+            body.SetPose(player.LogicCameraPosition + Vector3.forward, Quaternion.identity);
+            chair.OnInteract(body, body.HplPosition);
+            player.States.Current.OnDoAction(PlayerAction.Attack, true);
+            world.Step(dt);
+            float speed = Vector3.Dot(body.HplLinearVelocity, player.HplCameraForward);
+            if (body.Grabbed || !body.Gravity || Mathf.Abs(speed - chair.GetGrabData().grabThrowImpulse) > 0.1f)
+                throw new Exception("Unexpected chair launch speed " + speed);
+            Debug.Log($"STUDY PASS: shovel settled, quill held and released, chair thrown at {speed:F2} m/s");
+        }
+
         // Batch only. Use the actual imported break templates on a flat floor above the level.
         public static void RunBatch()
         {

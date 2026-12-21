@@ -327,7 +327,7 @@ namespace RTXMnesia.EditorDev
             finally { Physics.simulationMode = mode; }
         }
 
-        static (float mm, string other, Vector3 direction) Deepest(HplPhysicsBody body)
+        internal static (float mm, string other, Vector3 direction) Deepest(HplPhysicsBody body)
         {
             (float mm, string other, Vector3 direction) best = default;
             foreach (var own in body.Colliders)

@@ -105,6 +105,7 @@ namespace RTXMnesia.Player
             // Save the current body and all bodies jointed to it, then set them up.
             _bodyProperties.Clear();
             SaveBodyProperties(CurrentBody);
+            CurrentBody.Grabbed = true;
             _massSum = 0f;
             float properMassSum = 0f;
             foreach (var p in _bodyProperties)
@@ -148,6 +149,7 @@ namespace RTXMnesia.Player
 
         public override void OnLeaveState(PlayerStateType next)
         {
+            CurrentBody.Grabbed = false;
             foreach (var p in _bodyProperties)
             {
                 p.body.Gravity = p.hasGravity;
