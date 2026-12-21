@@ -810,10 +810,10 @@ namespace RTXMnesia.Dev
             var root = HplMap.Current.transform;
             var planes = root.Find("Primitives");
             var statics = root.Find("StaticObjects");
-            var ceilings = new List<MeshRenderer>();
+            var structures = new List<MeshRenderer>();
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
                 if (r.shadowCastingMode == ShadowCastingMode.Off && HplEnhancedLighting.SolidStructure(r, planes, statics))
-                    ceilings.Add(r);
+                    structures.Add(r);
             var originals = new List<(AmnesiaLight data, Vector3 position, Quaternion rotation,
                 float intensity, float range, Color color, bool shadows)>();
             foreach (var data in AmnesiaLight.All)
@@ -837,11 +837,11 @@ namespace RTXMnesia.Dev
                 int added = HplEnhancedLighting.AddedLights;
                 HplEnhancedLighting.Refresh();
                 Require(HplEnhancedLighting.AddedLights == added, "added lights accumulate on refresh");
-                foreach (var r in ceilings)
-                    Require(r.shadowCastingMode == ShadowCastingMode.TwoSided, "missing ceiling shadow: " + r.name);
+                foreach (var r in structures)
+                    Require(r.shadowCastingMode == ShadowCastingMode.TwoSided, "missing structural shadow: " + r.name);
                 HplGraphics.Apply(classic);
-                foreach (var r in ceilings)
-                    Require(r.shadowCastingMode == ShadowCastingMode.Off, "classic ceiling not restored: " + r.name);
+                foreach (var r in structures)
+                    Require(r.shadowCastingMode == ShadowCastingMode.Off, "classic structural not restored: " + r.name);
                 Require(!HplEnhancedLighting.Applied && HplEnhancedLighting.AddedLights == 0 &&
                     HplEnhancedLighting.ChangedLights == 0 && HplEnhancedLighting.WaxCandles == 0,
                     "enhanced objects remain in classic mode");
@@ -857,7 +857,7 @@ namespace RTXMnesia.Dev
                         "classic state not restored: " + o.data.name);
                 }
             }
-            string line = $"Switch verification PASS: {originals.Count} original lights and {ceilings.Count} ceiling renderers restored over 3 cycles (RTGI, raster, RT without GI); refresh does not accumulate lights.";
+            string line = $"Switch verification PASS: {originals.Count} original lights and {structures.Count} structural renderers restored over 3 cycles (RTGI, raster, RT without GI); refresh does not accumulate lights.";
             report.AppendLine(line);
             Debug.Log("[EnhancedLighting] " + line);
         }

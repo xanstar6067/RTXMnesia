@@ -2,6 +2,20 @@
 
 Прототип настоящего геометрического рельефа для этого набора: [EnhancedRelief.md](EnhancedRelief.md).
 
+### Наружная стена особняка (2026-12-21)
+
+В отчётах 20:01:21 и 20:01:46 на уступе `11_study` луч попал в соседние секции
+`special_outside_wall_window_broken_1` и `special_outside_wall_1`. Обе входят в статический
+батч и используют разные участки атласа. На плоском меше POM (2 см) при взгляде вдоль фасада
+сдвигал выборку через границы этих участков. `HplEnhancedTextures.ResolveMaterial` кэширует
+для `mansionbase/special/outside_wall` копию PBRify с отключённым смещением пикселей.
+Нормали, маски, геометрический рельеф доступных мешей и классический вариант сохранены.
+Материал общий с `03_archives`. Переимпорт не нужен.
+
+Контроль сидя и стоя с фонарём в `Logs/EnhancedLighting` —
+`11_study_ledgeA_enhanced_rt_tex_openstudy_crouch_mats_lantern.png` и
+`11_study_ledgeB_enhanced_rt_tex_openstudy_mats_lantern.png`.
+
 Первый материал — `static_objects/castlebase/wall/castlebase_wall`, PBRify 4K, 2026-10-19.
 Переключение: **Настройки → Графика → Текстуры → Классические / Улучшенные → OK**.
 Черновик и «Отмена» работают через существующую систему настроек; выбор сохраняется как

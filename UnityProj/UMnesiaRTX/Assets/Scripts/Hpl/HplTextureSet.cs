@@ -125,6 +125,16 @@ namespace RTXMnesia.Hpl
             if (!s_entries.TryGetValue(original, out var entry)) return Variant(original) ?? original;
             var replacement = entry.enhanced;
             if (replacement == null) return original;
+            // The Study ledge crosses separate window and wall UV islands. In static batches
+            // mesh relief is unavailable and POM slides across their seams at grazing angles.
+            if (entry.enhancedResource == "HplEnhancedMaterials/static_objects/mansionbase/special/outside_wall"
+                && replacement.GetFloat("_DisplacementMode") == 2f)
+            {
+                replacement = new Material(replacement) { name = replacement.name, hideFlags = HideFlags.HideAndDontSave };
+                replacement.SetFloat("_DisplacementMode", 0f);
+                UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(replacement);
+                s_variants.Add(replacement);
+            }
             s_forward[original] = replacement;
             s_reverse[replacement] = original;
             return replacement;

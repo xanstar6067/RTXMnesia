@@ -130,59 +130,6 @@ namespace RTXMnesia.World
         }
 
         static HplMap s_map;
-#if UNITY_EDITOR
-        delegate bool Hit(Ray r, Mesh mesh, Matrix4x4 mat, out RaycastHit hit);
-        public static void AuditSky()
-        {
-            AudioListener.volume = 0;
-            var hit = (Hit)typeof(UnityEditor.HandleUtility).GetMethod("IntersectRayMesh",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Static).CreateDelegate(typeof(Hit));
-            foreach(var path in System.IO.Directory.GetFiles("Assets/AmnesiaImported/Levels/maps","*.unity",System.IO.SearchOption.AllDirectories))
-            {
-                UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path.Replace('\\','/'));
-                var map=UnityEngine.Object.FindAnyObjectByType<RTXMnesia.ScriptApi.HplMap>();
-                if (!map) continue;
-                var lights=Load(map.mapFile)?.add;
-                Debug.Log($"SKY {map.mapFile} {lights?.Length}");
-                if(lights==null) continue;
-                var p=map.transform.Find("Primitives");
-                var s=map.transform.Find("StaticObjects");
-                var points=new List<Vector3>();
-                foreach(var a in map.GetComponentsInChildren<AmnesiaArea>(true)) points.Add(a.transform.position+Vector3.up);
-                var all=new List<(MeshRenderer r,Bounds b,Mesh mesh,Matrix4x4 mat,bool off)>();
-                foreach(var r in map.GetComponentsInChildren<MeshRenderer>())
-                {
-                    if(!r.enabled || !(r.transform.parent==p || r.transform.IsChildOf(s)) || !r.TryGetComponent<MeshFilter>(out var mf)|| !mf.sharedMesh)continue;
-                    all.Add((r,r.bounds,mf.sharedMesh,r.localToWorldMatrix,r.shadowCastingMode==ShadowCastingMode.Off&&!SolidStructure(r,p,s)));
-                    if(r.transform.parent==p && r.transform.up.y>.9f){
-                        var b=r.bounds;
-                        for(float x=b.min.x+1;x<b.max.x;x+=2)
-                        for(float z=b.min.z+1;z<b.max.z;z+=2)
-                        if(hit(new Ray(new Vector3(x,b.max.y+1,z),Vector3.down),mf.sharedMesh,r.localToWorldMatrix,out var h))points.Add(h.point+Vector3.up);
-                    }
-                }
-                foreach(var l in lights){
-                    TryVector(l.position,out var pos);TryVector(l.target,out var target);TryFloat(l.range,out var range);
-                    var o=HplSpace.Position(pos);var dir=HplSpace.Position(target-pos).normalized;
-                    var near=all.FindAll(t=>t.b.SqrDistance(o)<range*range);
-                    int open=0, leaks=0;float far=0;var seen=new HashSet<MeshRenderer>();
-                    foreach(var q in points){
-                        var delta=q-o;float d=delta.magnitude;
-                        if(d>range||Vector3.Dot(dir,delta)<=0)continue;
-                        var ray=new Ray(o,delta); MeshRenderer leak=null;bool blocked=false;
-                        foreach(var t in near){
-                            if(!t.b.IntersectRay(ray,out float dist)||dist>d||!hit(ray,t.mesh,t.mat,out var h)||h.distance>d-.1f||h.distance<.05f)continue;
-                            if(!t.off){blocked=true;break;}
-                            leak=t.r;
-                        }
-                        if(blocked)continue;
-                        open++;far=Mathf.Max(far,d);
-                        if(leak && ++leaks>0 && seen.Add(leak))Debug.Log($"LEAK {map.name} {l.name} {leak.name} {leak.sharedMaterial?.name} {leak.GetComponentInParent<AmnesiaModel>()?.file} {HplSpace.Position(q)}");
-                    }
-                    Debug.Log($"RAYS {l.name} {open} {leaks} {far}");
-                }
-            }
-        }
-#endif
         static Overlay s_overlay;
         static readonly List<Changed> s_changed = new();
         static readonly List<(Renderer renderer, ShadowCastingMode mode)> s_casters = new();
