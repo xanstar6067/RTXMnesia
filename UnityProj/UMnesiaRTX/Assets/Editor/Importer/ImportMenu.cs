@@ -106,6 +106,13 @@ namespace RTXMnesia.Importer
         public static void RenderMaterialsBatch() => RenderPreview(Kind.Materials, ArgFolder());
         public static void RenderModelsBatch() => RenderPreview(Kind.Models, ArgFolder());
         public static void ConvertLevelBatch() => ConvertLevel(Arg("-amnesiaMap", TestMap));
+        public static void ConvertLevelsBatch()
+        {
+            string root = Path.Combine(AmnesiaPaths.SourceRoot, "maps");
+            foreach (string file in Directory.EnumerateFiles(root, "*.map", SearchOption.AllDirectories)
+                                         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                ConvertLevel(AmnesiaPaths.ToSourceRelative(file));
+        }
         public static void RenderLevelBatch() => RenderLevel(Arg("-amnesiaMap", TestMap), HasArg("-convert"));
 
         public static void DescribeModelsBatch()

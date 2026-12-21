@@ -27,7 +27,8 @@ namespace RTXMnesia.ScriptApi
         public readonly Transform Transform;
         /// <summary>Entity body data (null for areas).</summary>
         public readonly AmnesiaBody Data;
-        public readonly Collider[] Colliders;
+        /// <summary>The colliders the checks use; the physics world may replace them (HplSolidPropCollision.Fit).</summary>
+        public Collider[] Colliders;
         /// <summary>The rigid body (null for areas).</summary>
         public Dynamics.HplPhysicsBody Physics;
 

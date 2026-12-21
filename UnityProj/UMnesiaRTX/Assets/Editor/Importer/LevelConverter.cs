@@ -1368,7 +1368,9 @@ namespace RTXMnesia.Importer
             var area = go.AddComponent<AmnesiaArea>();
             area.areaType = e.Str("AreaType");
             area.hplId = e.Int("ID", -1);
-            area.size = Abs(e.Vec3("Scale", Vector3.one));
+            // HPL2 gives the area Scale to NewtonCreateBox as half-extents, so the original box is twice the Scale
+            // per axis; Unity's BoxCollider.size is the full size.
+            area.size = Abs(e.Vec3("Scale", Vector3.one)) * 2f;
             area.variables = HplXml.Variables(e.Child("UserVariables"));
             if (area.areaType == "PlayerStart")
             {

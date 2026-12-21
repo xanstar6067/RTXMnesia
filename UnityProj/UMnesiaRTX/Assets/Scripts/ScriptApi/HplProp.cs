@@ -106,6 +106,9 @@ namespace RTXMnesia.ScriptApi
             {
                 b.Physics = world.BodyOf(b.Data);
                 if (b.Physics == null) continue;
+                // The physics world may have replaced the authored colliders (HplSolidPropCollision.Fit disables
+                // them and fits new ones); the script checks must use the live ones, not the disabled originals.
+                b.Colliders = b.Physics.Colliders;
                 b.Physics.UserData = this;
                 PhysicsBodies.Add(b.Physics);
             }
