@@ -56,17 +56,25 @@ namespace RTXMnesia.Props
             ObjType = GetObjectType(SubType);
             // Readonly so old saves cannot restore the original timeout on persistent shards.
             _lifeLength = VarFloat("LifeLength", 0f);
-            if (_lifeLength <= 0f) return;
 
             // Keep movable debris, but let static effects such as the smoking epoxy container expire.
             string template = System.IO.Path.GetFileNameWithoutExtension(entity.file ?? "");
             if ((template.EndsWith("_broken", System.StringComparison.OrdinalIgnoreCase) ||
-                 template.EndsWith("_destroyed", System.StringComparison.OrdinalIgnoreCase)) &&
+                 template.EndsWith("_destroyed", System.StringComparison.OrdinalIgnoreCase) ||
+                 template.EndsWith("_pieces", System.StringComparison.OrdinalIgnoreCase)) &&
                 Bodies.Exists(b => b.Data.mass > 0f && b.Data.collideNonCharacter))
             {
                 _persistentDebris = true;
                 _lifeLength = 0f;
                 ObjType = ObjectType.Grab;
+                // The originals muted debris that expired after seconds; ours stay and get thrown.
+                // The quill and its stem are too light to sound; the glass jar sounds like a flask.
+                foreach (var body in Bodies)
+                {
+                    if (template.Equals("ink_bottle_broken", System.StringComparison.OrdinalIgnoreCase) &&
+                        body.Data.name is "Body_1" or "Body_2") continue;
+                    body.Data.useSurfaceEffects = true;
+                }
             }
         }
 

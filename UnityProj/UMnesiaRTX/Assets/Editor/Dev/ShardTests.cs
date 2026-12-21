@@ -148,6 +148,8 @@ namespace RTXMnesia.EditorDev
             try
             {
                 Physics.simulationMode = SimulationMode.Script;
+                CheckShardImpacts();
+                CheckPieces();
                 Sweep("10_daniels_room", "mansion_1", "wine01", "vase01", "vase02", "ink_bottle", "mansion");
                 Sweep("04_wine_cellar_lab", "barrel01_17", "wood_box01", "wood_box02", "wood_box03", "barrel01");
             }
@@ -197,6 +199,52 @@ namespace RTXMnesia.EditorDev
             finally { Physics.simulationMode = mode; }
         }
 
+        // A glass shard dropped from 3 m must create the glass impact sound (the originals muted debris).
+        static void CheckShardImpacts()
+        {
+            var map = Open("10_daniels_room", true);
+            var floor = new GameObject("Floor").AddComponent<BoxCollider>();
+            floor.size = new Vector3(20, 1, 6);
+            floor.transform.position = new Vector3(0, 99.5f, 0);
+            Physics.SyncTransforms();
+            float dt = Time.fixedDeltaTime;
+            // Let the room settle: the original limit of 6 impacts per 0.4 s is global, and settling
+            // furniture would otherwise spend the whole budget before the shard lands.
+            for (int i = 0; i < 300; i++) map.PhysicsWorld.Step(dt);
+            var prop = (PropObject)map.CreateEntity("impact_wine", "wine01_broken.ent",
+                new Vector3(0, 103, 0), Quaternion.identity, Vector3.one);
+            Physics.SyncTransforms();
+            for (int i = 0; i < 240; i++) map.PhysicsWorld.Step(dt);
+            if (!map.sound.SoundEntities.Any(s => s.Name == "Impact" &&
+                s.Data.name.StartsWith("impact_glass") && s.Position.y > 99f))
+                throw new Exception("Falling glass shards made no impact sound");
+            Debug.Log("Shard impact sounds passed: " + string.Join(", ",
+                map.sound.SoundEntities.Where(s => s.Name == "Impact" && s.Position.y > 99f)
+                    .Select(s => s.Data.name).Distinct()));
+        }
+
+        // Placed decorative pieces (barrel, wine bottles) are grabbable and sounding too.
+        static void CheckPieces()
+        {
+            var map = Open("05_wine_cellar");
+            var pieces = map.Entities.OfType<PropObject>().Where(p =>
+                p.Component.file != null &&
+                p.Component.file.EndsWith("_pieces.ent", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (pieces.Length == 0) throw new Exception("No placed pieces on 05_wine_cellar");
+            foreach (var prop in pieces)
+            {
+                if (prop.ObjType != PropObject.ObjectType.Grab)
+                    throw new Exception("Pieces not grabbable: " + prop.Name);
+                foreach (var b in prop.PhysicsBodies)
+                {
+                    if (b.IsStatic) continue;
+                    if (!prop.CanInteract(b) || !b.Data.useSurfaceEffects)
+                        throw new Exception("Pieces body not grabbable or silent: " + b.Name);
+                }
+            }
+            Debug.Log($"Placed pieces passed: {pieces.Length} entities grabbable and sounding");
+        }
+
         static HplMap Open(string scene, bool initPlayer = false)
         {
             EditorSceneManager.OpenScene($"Assets/AmnesiaImported/Levels/maps/main/ch01/{scene}.unity");
@@ -219,6 +267,9 @@ namespace RTXMnesia.EditorDev
         static void Grab(HplMap map, PropObject prop, float dt)
         {
             var player = map.player;
+            // Zero-damping hull shards can keep micro-rocking past the common 8 s settle; wait up to 5 s more.
+            for (int i = 0; i < 300 && prop.PhysicsBodies.Any(b => !b.Rigidbody.IsSleeping()); i++)
+                map.PhysicsWorld.Step(dt);
             var target = prop.PhysicsBodies.SelectMany(b => b.Colliders)
                 .OrderByDescending(c => c.bounds.max.y).First().bounds.center;
             player.PlaceAt(new Vector3(target.x, 100, target.z - 0.8f), 0);
@@ -227,7 +278,12 @@ namespace RTXMnesia.EditorDev
             player.States.Current.Update(dt);
             var body = player.BodyInFocus;
             if (player.EntityInFocus != prop || body == null || !body.Rigidbody.IsSleeping())
-                throw new Exception("No sleeping fragment in focus: " + prop.Name);
+            {
+                foreach (var b in prop.PhysicsBodies)
+                    Debug.Log($"GRAB FAIL {prop.Name} {b.Data.name} y={b.Position.y:F3} sleep={b.Rigidbody.IsSleeping()} " +
+                        $"v={b.LinearVelocity.magnitude:F3} w={b.AngularVelocity.magnitude:F3}");
+                throw new Exception($"No sleeping fragment in focus: {prop.Name}, focus={player.EntityInFocus?.Name}, body={body?.Name}");
+            }
             float mass = body.Mass, y = body.Position.y;
             player.States.Current.OnDoAction(PlayerAction.Interact, true);
             if (player.States.CurrentType != PlayerStateType.InteractGrab || PlayerStateVars.InteractBody != body ||
@@ -259,6 +315,13 @@ namespace RTXMnesia.EditorDev
             var props = names.Select((name, i) => (PropObject)map.CreateEntity("test_" + name,
                 name + "_broken.ent", new Vector3(3 * i - 6, 100.5f, 0), Quaternion.identity, Vector3.one)
                 ?? throw new Exception("Missing template: " + name)).ToArray();
+            foreach (var prop in props)
+                foreach (var b in prop.PhysicsBodies)
+                {
+                    bool quill = prop.Name == "test_ink_bottle" && b.Data.name is "Body_1" or "Body_2";
+                    if (b.Data.useSurfaceEffects == quill)
+                        throw new Exception("Wrong surface sounds flag: " + b.Name);
+                }
             Physics.SyncTransforms();
             float dt = Time.fixedDeltaTime;
             for (float t = 0; t < 8; t += dt)
