@@ -73,6 +73,9 @@ public static class ConfigureHDRP
         SetBool(serialized, "m_RenderPipelineSettings.supportRayTracing", true);
         // RT reflections are HDRP's SSR traced with rays; HplRayTracing enables SSR only on cameras that trace them.
         SetBool(serialized, "m_RenderPipelineSettings.supportSSR", true);
+        // The water (HplWater) is transparent: its traced reflections come from HDRP's transparent RT reflection pass,
+        // which needs this flag and the water's TransparentDepthPrepass (depth + normal + TraceReflectionRay stencil).
+        SetBool(serialized, "m_RenderPipelineSettings.supportSSRTransparent", true);
         // RTGI likewise is HDRP's SSGI traced with rays. Rooms of Amnesia have many candles: more lights per cell of
         // the light cluster the rays of the reflections and the GI read.
         SetBool(serialized, "m_RenderPipelineSettings.supportSSGI", true);

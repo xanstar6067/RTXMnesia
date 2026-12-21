@@ -126,6 +126,9 @@ Shader "RTXMnesia/HplWater"
             float _HplHdrActive;
             float3 ToGamma(float3 c) { return LinearToSRGB(_HplHdrActive > 0.5 ? max(c, 0) : saturate(c)); }
 
+            // HplRayTracing: 1 while the RT reflections trace the cube-map water (mode 1) instead of its cube map.
+            float _HplWaterRtReflections;
+
             // World-reflecting cellar planes on 07 and 08. X enabled, Y simulation time, Z impulse count, W lantern.
             float4 _CellarState;
             float4 _CellarImpulses[32];
@@ -259,11 +262,26 @@ Shader "RTXMnesia/HplWater"
                     float fresnel = Fresnel(eDotN, _FresnelBias, _FresnelPow) * reflFade;
 
                     float3 reflection = 0.0;
+                    // The transparent RT reflection pass traces the water itself (prepass below). The enhanced cellar
+                    // water keeps its tuned mirror-camera reflection.
+                    bool rtWater = _HplWaterRtReflections > 0.5 && !enhanced;
                     if (mode == 1)
                     {
                         float3 r = reflect(eye, worldNormal);
                         // HPL2 world space is Unity's with x mirrored.
                         reflection = ToGamma(SAMPLE_TEXTURECUBE(_CubeMap, sampler_CubeMap, float3(-r.x, r.y, r.z)).rgb);
+                        if (rtWater)
+                        {
+                            // Alpha is the traced weight; 0 keeps the cube map.
+                            float4 traced = LOAD_TEXTURE2D_X(_SsrLightingTexture, uint2(input.positionCS.xy));
+                            reflection = lerp(reflection, ToGamma(traced.rgb), traced.a);
+                        }
+                    }
+                    else if (rtWater)
+                    {
+                        // Mode 2 (fountains): the traced reflection replaces the mirror camera's raster frame.
+                        float4 traced = LOAD_TEXTURE2D_X(_SsrLightingTexture, uint2(input.positionCS.xy));
+                        reflection = ToGamma(traced.rgb) * traced.a;
                     }
                     else if (_HplReflectionActive > 0.5)
                     {
@@ -319,6 +337,134 @@ Shader "RTXMnesia/HplWater"
 
                 color = color * (1.0 - fogAmount) + _HplFogColor.rgb * fogAmount;
                 return float4(SRGBToLinear(max(color, 0.0)), 1.0);
+            }
+            ENDHLSL
+        }
+
+        // HDRP's transparent RT reflections (ScreenSpaceReflection, RayGenIntegrationTransparent) trace a mirror ray
+        // for the pixels whose depth, normal and TraceReflectionRay stencil this prepass writes. Reflective water takes
+        // part while HplRayTracing turns the traced reflections on: the cube-map water (mode 1) and the fountain mirror
+        // water (mode 2); blood (mode 0) and the enhanced cellar water discard and keep their look. The normal is the
+        // same ripple normal as ForwardOnly so the traced reflection follows the waves. Runs after the opaques, so
+        // nothing behind the water is clipped.
+        Pass
+        {
+            Name "TransparentDepthPrepass"
+            Tags { "LightMode" = "TransparentDepthPrepass" }
+
+            ZWrite On
+            ZTest LEqual
+            Cull [_Cull]
+
+            // StencilUsage.TraceReflectionRay (1 << 3): the transparent reflection pass traces only tagged pixels.
+            Stencil
+            {
+                WriteMask 8
+                Ref 8
+                Comp Always
+                Pass Replace
+            }
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
+            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/NormalBuffer.hlsl"
+
+            TEXTURE2D(_NormalMap);
+            SAMPLER(sampler_NormalMap);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColorMap_ST;
+                float4 _NormalMap_ST;
+                float _ReflectionMode;
+                float _RefractionScale;
+                float _FresnelBias;
+                float _FresnelPow;
+                float _WaveSpeed;
+                float _WaveAmplitude;
+                float _WaveFreq;
+                float4 _ReflectionFade;
+                float _OcclusionCullReflection;
+                float _Cull;
+                float _HplReflectionActive;
+                float _HplReflectionFlipY;
+            CBUFFER_END
+
+            float _HplWaterRtReflections;
+            float4 _CellarState;
+
+            struct Attributes
+            {
+                float3 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 positionRWS : TEXCOORD1;
+                float3 normalWS : TEXCOORD2;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings Vert(Attributes input)
+            {
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+                float3 positionRWS = TransformObjectToWorld(input.positionOS);
+                output.positionCS = TransformWorldToHClip(positionRWS);
+                output.positionRWS = positionRWS;
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.uv = input.uv;
+                return output;
+            }
+
+            float4 Frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                // Reflective water (mode 1 cube map, mode 2 fountain mirror); blood (0) and the enhanced cellar keep out.
+                if (_HplWaterRtReflections < 0.5 || _ReflectionMode < 0.5 || _CellarState.x > 0.5) discard;
+
+                // The two scrolling, sine-warped normal copies of ForwardOnly (mode 1: no cellar disturbance).
+                float t = _Time.y * _WaveSpeed;
+                float t1 = t * 0.8;
+                float2 uv1 = input.uv + t * 0.01;
+                uv1.x += sin(t1 + uv1.y * _WaveFreq) * _WaveAmplitude;
+                uv1.y += sin(t1 + uv1.x * _WaveFreq) * _WaveAmplitude;
+                float t2 = t * -2.6;
+                float2 uv2 = input.uv + t * -0.012;
+                uv2.x += sin(t2 + uv2.y * _WaveFreq * 1.2) * _WaveAmplitude * 0.75;
+                uv2.y += sin(t2 + uv2.x * _WaveFreq * 1.2) * _WaveAmplitude * 0.75;
+                float3 n1 = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv1), 1.0);
+                float3 n2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv2), 1.0);
+                float3 normalTS = normalize(n1 * 0.7 + n2 * 0.3);
+
+                // Screen normal from the derivatives of position and uv (cotangent frame), as ForwardOnly.
+                float3 N = normalize(input.normalWS);
+                float3 dp1 = ddx(input.positionRWS), dp2 = ddy(input.positionRWS);
+                float2 duv1 = ddx(input.uv), duv2 = ddy(input.uv);
+                float3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
+                float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+                float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+                float invMax = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+                float3 worldNormal = normalize(normalTS.x * T * invMax + normalTS.y * B * invMax + normalTS.z * N);
+
+                NormalData normalData;
+                normalData.normalWS = worldNormal;
+                normalData.perceptualRoughness = 0.05; // glossy water, above every RT reflection minSmoothness
+                float4 encoded;
+                EncodeIntoNormalBuffer(normalData, encoded);
+                return encoded;
             }
             ENDHLSL
         }

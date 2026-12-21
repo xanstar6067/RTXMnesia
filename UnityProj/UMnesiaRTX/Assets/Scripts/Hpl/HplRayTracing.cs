@@ -120,6 +120,7 @@ namespace RTXMnesia.Hpl
         public static int Reflections { get; private set; }
         static int s_glintSuppression;
         static bool s_reflectHands;
+        static readonly int WaterRtReflectionsId = Shader.PropertyToID("_HplWaterRtReflections");
         /// <summary>RTGI: 0 — off, 1..3 — low, medium, high.</summary>
         public static int Gi { get; private set; }
         /// <summary>Screen space GI in effect: 0 — off, 1..3 — low, medium, high (never with RTGI).</summary>
@@ -229,8 +230,13 @@ namespace RTXMnesia.Hpl
             s_settings.cullingMode.Override(RTASCullingMode.Sphere);
             s_settings.cullingDistance.Override(StructureRadius);
             s_reflection.active = Reflections > 0;
+            // HplWater.shader: the cube-map water writes the transparent prepass and samples the traced reflection
+            // while this is 1 (never in path tracing, which draws no custom passes).
+            Shader.SetGlobalFloat(WaterRtReflectionsId, Reflections > 0 && PathTracing == 0 ? 1f : 0f);
             if (Reflections == 0) return;
             s_reflection.enabled.Override(true);
+            // The water is transparent: its reflections come from the transparent RT pass (supportSSRTransparent).
+            s_reflection.enabledTransparent.Override(true);
             s_reflection.layerMask.Override(s_reflectHands ? AllButGiOnly : AllButGiOnly & ~(1 << HandsLayer));
             // Limit bright hits near the lantern before they enter the reflection denoiser's history.
             s_reflection.clampValue = ReflectionClamp(s_glintSuppression);
