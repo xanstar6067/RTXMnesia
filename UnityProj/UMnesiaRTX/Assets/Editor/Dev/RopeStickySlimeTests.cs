@@ -334,7 +334,8 @@ namespace RTXMnesia.EditorDev
             check(area7.Active && area7.AreaType == "SlimeDamage", "02: active slime area SlimeDamageArea_7");
             player.health = 100f;
             var t = area7.GameObject.transform;
-            player.PlaceAt(t.position - new Vector3(0f, area7.Component.size.y / 2f - 0.05f, 0f), 0f);
+            // Feet at the area centre: inside the trigger whatever its size, and above the floor it falls onto.
+            player.PlaceAt(t.position, 0f);
             // Step until the first hit, then look at its effects in that step.
             float firstHit = -1f;
             for (int i = 0; i < 6 * 60 && firstHit < 0f; i++)
@@ -356,7 +357,7 @@ namespace RTXMnesia.EditorDev
             area7.SetActive(false);
             player.health = 100f;
             var t1 = area1.GameObject.transform;
-            player.PlaceAt(t1.position - new Vector3(0f, area1.Component.size.y / 2f - 0.05f, 0f), 0f);
+            player.PlaceAt(t1.position, 0f);
             Step(map, 0.6f);
             check(player.health < 100f && !area1.Active, $"SlimeDamageArea_1 (0.1–0.4 s, DisableAfterAttack): one hit, then off (health {player.health:0.0})");
         }
