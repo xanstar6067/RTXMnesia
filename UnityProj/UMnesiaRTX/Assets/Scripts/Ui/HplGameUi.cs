@@ -144,6 +144,7 @@ namespace RTXMnesia.Ui
                 IsPaused = true; MenuOpacity = 0.01f;
                 Cursor.lockState = CursorLockMode.None; Cursor.visible = !Menu.HasCursor;
                 _menuScreen.Show();
+                Hpl.HplGraphics.SetMenuFpsLimit(true);
             }
         }
 
@@ -383,7 +384,11 @@ namespace RTXMnesia.Ui
             if (_map.hud != null && _map.hud.Canvas != null) _map.hud.Canvas.enabled = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = DebugOpen || (screen == UiScreen.Menu ? !Menu.HasCursor : screen == UiScreen.BugReport ? !_bugView.HasCursor : !_reading.HasCursor(screen));
-            if (screen == UiScreen.Menu) _menuScreen.Show();
+            if (screen == UiScreen.Menu)
+            {
+                _menuScreen.Show();
+                Hpl.HplGraphics.SetMenuFpsLimit(true);
+            }
         }
 
         /// <summary>Switches between inventory and journal inside the same pause, restarting the fade.</summary>
@@ -412,6 +417,7 @@ namespace RTXMnesia.Ui
                 return;
             }
             if (IsTitleScreen) { IsPaused = false; Menu?.SetVisible(false); return; }
+            Hpl.HplGraphics.SetMenuFpsLimit(false);
             if (ReadingUiOpen)
             {
                 _map.effects?.PlayVoice.SetInventoryPaused(false);
@@ -543,6 +549,8 @@ namespace RTXMnesia.Ui
 
         void OnDestroy()
         {
+            // Leaving the title screen ends its frame rate cap (its Resume keeps it while the screen lives).
+            Hpl.HplGraphics.SetMenuFpsLimit(false);
             Menu?.Destroy();
             _bugView?.Destroy();
             _reading?.DestroyViews();

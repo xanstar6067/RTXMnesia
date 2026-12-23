@@ -60,6 +60,14 @@ namespace RTXMnesia.Dev
             yield return GraphicsOptions(map, target, camera, menuCanvas, folder, f => graphicsFailures = f);
             if (graphicsFailures > 0) { Finish(1); yield break; }
             map.GameUi.Resume();
+            // Leaving the menu lifts its 60 FPS cap and restores the user's VSync / FPS limit.
+            var restoredSettings = map.GameUi.Settings;
+            if (Application.targetFrameRate != (restoredSettings.fpsLimit > 0 ? restoredSettings.fpsLimit : -1) ||
+                QualitySettings.vSyncCount != (restoredSettings.vSync ? 1 : 0))
+            {
+                Debug.LogError($"Resume did not restore the frame rate settings ({Application.targetFrameRate} FPS, VSync {QualitySettings.vSyncCount})");
+                Finish(1); yield break;
+            }
             // Synthetic contents for visual checks only. This batch never saves a scene or a game.
             map.player.active = true;
             // The first map intentionally blocks inventory throughout its introduction.
@@ -216,7 +224,8 @@ namespace RTXMnesia.Dev
             Check(hd != null && hd.antialiasing == UnityEngine.Rendering.HighDefinition.HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing,
                   "the player camera renders with FXAA");
             Check(QualitySettings.globalTextureMipmapLimit == 1 && QualitySettings.anisotropicFiltering == AnisotropicFiltering.ForceEnable &&
-                  Application.targetFrameRate == 120, "texture quality, 16x anisotropy and the FPS limit applied");
+                  Application.targetFrameRate == Hpl.HplGraphics.MenuFpsLimit && QualitySettings.vSyncCount == 0,
+                  "texture quality and 16x anisotropy applied, the open menu caps the frame rate at 60");
             bool shadowsOff = true;
             int casting = 0;
             foreach (var light in World.AmnesiaLight.All)

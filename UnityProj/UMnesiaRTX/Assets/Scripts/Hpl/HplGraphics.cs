@@ -40,6 +40,11 @@ namespace RTXMnesia.Hpl
         /// <summary>Lighting, texture set or shadows changed (for systems that build their look from them).</summary>
         public static event Action Changed;
 
+        /// <summary>The frame rate of the title and pause menu (user decision 2026-12-23): static screens do not need more.</summary>
+        public const int MenuFpsLimit = 60;
+        static bool s_menuFpsLimit;
+        static HplUserSettings s_frameRateSettings;
+
         static GameObject s_volumeObject;
         static VolumeProfile s_profile;
         /// <summary>The global settings volume (created by the first Apply in Play).</summary>
@@ -82,9 +87,8 @@ namespace RTXMnesia.Hpl
 
             Hook();
             SaveEditorQuality();
-            QualitySettings.vSyncCount = s.vSync ? 1 : 0;
-            // Ignored by Unity while VSync is on.
-            Application.targetFrameRate = s.fpsLimit > 0 ? s.fpsLimit : -1;
+            s_frameRateSettings = s;
+            ApplyFrameRate();
             // cLuxMainMenu_Options texture quality: High / Medium / Low = full size, half, quarter (mip limit).
             QualitySettings.globalTextureMipmapLimit = 2 - s.textureQuality;
             QualitySettings.streamingMipmapsActive = true;
@@ -105,6 +109,35 @@ namespace RTXMnesia.Hpl
             // Entries of the overlay may depend on ray tracing, so it is applied again with any change.
             HplEnhancedLighting.Refresh();
             if (changed) Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Caps the frame rate at <see cref="MenuFpsLimit"/> while the title screen or the pause menu is open
+        /// (HplGameUi); off restores the VSync / FPS limit of the settings last passed to <see cref="Apply"/>.
+        /// </summary>
+        public static void SetMenuFpsLimit(bool on)
+        {
+            if (s_menuFpsLimit == on) return;
+            s_menuFpsLimit = on;
+            if (Application.isPlaying) ApplyFrameRate();
+        }
+
+        static void ApplyFrameRate()
+        {
+            var s = s_frameRateSettings;
+            if (s == null) return;
+            if (s_menuFpsLimit)
+            {
+                // VSync off, otherwise its count would override the cap on high refresh rate screens.
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = MenuFpsLimit;
+            }
+            else
+            {
+                QualitySettings.vSyncCount = s.vSync ? 1 : 0;
+                // Ignored by Unity while VSync is on.
+                Application.targetFrameRate = s.fpsLimit > 0 ? s.fpsLimit : -1;
+            }
         }
 
         /// <summary>
