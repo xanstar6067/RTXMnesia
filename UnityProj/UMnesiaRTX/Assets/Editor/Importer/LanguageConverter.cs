@@ -23,7 +23,34 @@ namespace RTXMnesia.Importer
         public const string DefaultLanguage = "russian";
         const string FallbackLanguage = "english";
 
+        /// <summary>
+        /// Translation fixes of the port (the original .lang files stay untouched): the tinderbox is «Трутница»
+        /// instead of «Огниво» in every inflection (user decision 2026-12-23). Key: "category/entry name".
+        /// </summary>
+        static readonly Dictionary<string, string> RussianOverrides = new(StringComparer.Ordinal)
+        {
+            ["MainMenu/HardModeDescription"] = "Враги будут замечать вас быстрее. Трутницы и масло будут встречаться реже. Автосохранение отключено, и на сохранение игры будут тратиться трутницы. Потеряв рассудок, вы погибнете.",
+            ["Inventory/ItemName_Tinderbox"] = "Трутница",
+            ["Inventory/Tinderboxes"] = "Трутницы",
+            ["Game/NoMoreTinderboxes"] = "Трутницы закончились.",
+            ["Hints/DarknessDecrease"] = "Осторожно! Стоя в темноте, вы медленно теряете рассудок. Освещайте окружение, используя трутницу, или ищите другие источники света.",
+            ["Hints/PickTinderbox"] = "Трутницы используются, чтобы зажигать свечи и другие источники света. Текущее количество трутниц показано в инвентаре ($ButInventory).",
+            ["HardModeSaveCost/HardModeSaveCost"] = "На сохранение уйдет следующее количество трутниц: #,",
+            ["HardModeSaveCost/HardModeSavePopup"] = "При сохранении следующее количество трутниц будет изъято из инвентаря: #",
+        };
+
         public static string AssetPathFor(string language) => LangRoot + "/" + language + ".asset";
+
+        /// <summary>Regenerates the Russian language assets of both campaigns (-executeMethod).</summary>
+        [MenuItem("Tools/RTXMnesia/Import/Game texts (language)")]
+        public static void ConvertBatch()
+        {
+            var log = new ImportLog();
+            Convert(DefaultLanguage, log);
+            Convert(DefaultLanguage, log, HplCampaign.Justine);
+            log.Save("Game texts");
+            if (log.Errors > 0) throw new InvalidOperationException("Language import failed; see AmnesiaImport.log");
+        }
 
         public static HplLanguage Convert(string language, ImportLog log, HplCampaign campaign = null)
         {
@@ -51,7 +78,7 @@ namespace RTXMnesia.Importer
 
             var categories = new Dictionary<string, (HplLanguage.Category category, HashSet<string> names)>(StringComparer.Ordinal);
             var resourceDirs = new List<string>();
-            int entries = 0;
+            int entries = 0, overridden = 0;
             for (int f = 0; f < files.Count; f++)
             {
                 string file = Path.Combine(AmnesiaPaths.SourceRoot, files[f]);
@@ -102,7 +129,13 @@ namespace RTXMnesia.Importer
                         if (e is not XmlElement entry) continue;
                         string name = entry.GetAttribute("Name");
                         if (!c.names.Add(name)) continue;
-                        c.category.entries.Add(new HplLanguage.Entry { name = name, text = Decode(entry.InnerText) });
+                        string text = Decode(entry.InnerText);
+                        if (language == DefaultLanguage && RussianOverrides.TryGetValue(catName + "/" + name, out string fixedText))
+                        {
+                            text = fixedText;
+                            overridden++;
+                        }
+                        c.category.entries.Add(new HplLanguage.Entry { name = name, text = text });
                         entries++;
                     }
                 }
@@ -141,7 +174,9 @@ namespace RTXMnesia.Importer
             else EditorUtility.SetDirty(asset);
             AssetDatabase.SaveAssets();
             log.Info($"Language {language}: {entries} entries in {asset.categories.Count} categories, {asset.voices.Count} sounds " +
-                     $"({string.Join(", ", resourceDirs)}) → {assetPath}");
+                     $"({string.Join(", ", resourceDirs)}){(overridden > 0 ? $", {overridden} translation overrides" : "")} → {assetPath}");
+            if (language == DefaultLanguage && overridden != RussianOverrides.Count)
+                log.Warn($"{RussianOverrides.Count - overridden} Russian translation overrides did not match any entry");
             return asset;
         }
 

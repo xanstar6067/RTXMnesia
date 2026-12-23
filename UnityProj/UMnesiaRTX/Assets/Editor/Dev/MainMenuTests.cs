@@ -56,7 +56,7 @@ namespace RTXMnesia.EditorDev
                 Check(ui.Choose(MenuControl.Cancel) && screen.ShowingStartGame && !ui.ConfirmingQuit && screen.Extras.hardMode, "Cancel of the question did not return to the start game window");
                 Check(ui.Choose(MenuControl.Cancel) && !screen.ShowingStartGame && ui.Menu.ControlAt(0) == MenuControl.NewGame, "Cancel did not close the start game window");
                 Check(HplGame.GetGlobalVar("title_cancel") == "keep" && !ui.IsTransitioning && HplDifficulty.HardMode == hardMode, "Cancel new game changed progression");
-                Check(HplDifficulty.Text(ui.Menu.Translate, "HardModeSaveCost").Contains("огнив") && HplDifficulty.Text(ui.Menu.Translate, "HardModeSavePopup").Contains("#"),
+                Check(HplDifficulty.Text(ui.Menu.Translate, "HardModeSaveCost").Contains("трутниц") && HplDifficulty.Text(ui.Menu.Translate, "HardModeSavePopup").Contains("#"),
                       "Hard mode texts are not the Russian ones");
                 Check(ui.Choose(MenuControl.Options) && ui.ShowingOptions, "Options did not open on title screen");
                 float sensitivity = ui.Settings.mouseSensitivity; ui.DraftSettings.mouseSensitivity = 4.7f;
