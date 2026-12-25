@@ -44,6 +44,16 @@ namespace RTXMnesia.ScriptApi
                     if (part.name == "Body_3") part.mass = 0f;
             if (map == "01_old_archives" && name == "plate_broken_1" && entity.Find("Body_5") is Transform shard)
                 shard.position += Vector3.up * 0.045f;
+            if (map == "09_back_hall" && name == "elevator_door_1")
+                foreach (var leaf in entity.GetComponentsInChildren<BoxCollider>(true))
+                {
+                    if (leaf.name is not ("Shape_3_box" or "Shape_4_box")) continue;
+                    // The gate overlaps the hall-side frame at the closed hinge stop.
+                    // Inset that face of each box; keep the cabin-side face and the visible gate in place.
+                    float inset = leaf.transform.InverseTransformVector(Vector3.left * 0.055f).z;
+                    leaf.center += Vector3.forward * (inset * 0.5f);
+                    leaf.size -= Vector3.forward * Mathf.Abs(inset);
+                }
             // These leaning books are too tall to fit between the two shelves and their neighbours.
             // Keep the mesh and the collision box together, with the original slope.
             float scale = (map, name) switch
