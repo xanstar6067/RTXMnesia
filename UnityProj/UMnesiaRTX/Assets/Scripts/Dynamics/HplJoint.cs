@@ -22,6 +22,8 @@ namespace RTXMnesia.Dynamics
         // let the angle pass the limit for a step.
         const float AngleLimitTolerance = 0.002f;
         const float DistanceLimitTolerance = 0.0005f;
+        /// <summary>Hinge limits resist this many degrees before them (JointLimits.contactDistance).</summary>
+        const float LimitContactDistance = 1f;
 
         public readonly string Name;
         public readonly AmnesiaJoint Data;
@@ -370,6 +372,7 @@ namespace RTXMnesia.Dynamics
 
         Sound.HplSoundEntity _moveSound;
         int _speedCount;
+        float _moveDirSign;
         Matrix4x4 _prevChild, _prevParent;
 
         internal void FadeOutLoopSound(float speed)
@@ -377,6 +380,7 @@ namespace RTXMnesia.Dynamics
             if (_moveSound != null && SoundHandler != null && SoundExists(_moveSound)) _moveSound.FadeOut(speed);
             _moveSound = null;
             _speedCount = 0;
+            _moveDirSign = 0f;
         }
 
         /// <summary>
@@ -406,6 +410,7 @@ namespace RTXMnesia.Dynamics
                 {
                     _moveSound.FadeOut(4.3f);
                     _moveSound = null;
+                    _moveDirSign = 0f;
                     return;
                 }
                 var entry = _moveSound.GetEntry(Sound.SoundEntityType.Main);
@@ -419,6 +424,11 @@ namespace RTXMnesia.Dynamics
             }
             else if (speed > Data.minMoveSpeed)
             {
+                // A solver limit cycle reverses the velocity every step (HplPhysicsBody.DampSolverJitter); real
+                // joint travel keeps one direction for at least the count of steps the creak needs to start.
+                float dirSign = Mathf.Sign(Vector3.Dot(vel, PinDir));
+                if (_moveDirSign != 0f && dirSign != _moveDirSign) _speedCount = 0;
+                _moveDirSign = dirSign;
                 if (_speedCount >= 3)
                 {
                     _speedCount = 0;
@@ -432,7 +442,11 @@ namespace RTXMnesia.Dynamics
                 }
                 else _speedCount++;
             }
-            else _speedCount = 0;
+            else
+            {
+                _speedCount = 0;
+                _moveDirSign = 0f;
+            }
         }
 
         bool SoundExists(Sound.HplSoundEntity sound)

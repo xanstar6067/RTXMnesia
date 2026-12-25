@@ -416,6 +416,34 @@ namespace RTXMnesia.Dynamics
                 LinearVelocity = Vector3.zero;
                 AngularVelocity = Vector3.zero;
             }
+            if (!Rigidbody.isKinematic && Active && !Rigidbody.IsSleeping()) DampSolverJitter();
+        }
+
+        // PhysX solves a contact that presses a body past its hinge limit (the padlock of 15_prison_north leaning
+        // on its gate) against the limit in a two-step cycle: the velocity reverses every step and the body never
+        // settles. Newton's soft contacts converged on such pairs; a velocity that reverses every step moves the
+        // body nowhere, so halve it while the reversal lasts (the joint creak of such a cycle is suppressed in
+        // HplJoint.UpdateSound).
+        Vector3 _jitterAngular;
+        int _flipStreak;
+
+        void DampSolverJitter()
+        {
+            Vector3 ang = Rigidbody.angularVelocity;
+            bool flip = ang.sqrMagnitude > 1e-8f && _jitterAngular.sqrMagnitude > 1e-8f && Vector3.Dot(ang, _jitterAngular) < 0f;
+            _jitterAngular = ang;
+            _flipStreak = flip ? _flipStreak + 1 : 0;
+            if (_flipStreak < 4) return;
+            Rigidbody.linearVelocity *= 0.5f;
+            Rigidbody.angularVelocity *= 0.5f;
+            if (_flipStreak < 8) return;
+            // The cycle would outlive any damping (the solver re-injects its depenetration every step): rest the
+            // body as Newton's solver would, contacts wake it when something really touches it.
+            _flipStreak = 0;
+            _jitterAngular = Vector3.zero;
+            Rigidbody.linearVelocity = Vector3.zero;
+            Rigidbody.angularVelocity = Vector3.zero;
+            Rigidbody.Sleep();
         }
 
         public bool TryGetBounds(out Bounds bounds)
