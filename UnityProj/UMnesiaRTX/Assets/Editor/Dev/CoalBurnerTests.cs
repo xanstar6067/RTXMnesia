@@ -11,9 +11,8 @@ using UnityEngine;
 namespace RTXMnesia.EditorDev
 {
     /// <summary>
-    /// Diagnostics for the coal puzzle of 13_machine_room: are the collide callbacks of coal_1..12 registered,
-    /// do the props have bodies and colliders, does HplCollision.CheckEntityCollision see the overlap with the
-    /// AreaBurner trigger and does CoalOK grow after the steps. Batch:
+    /// Diagnostics for the coal puzzle of 13_machine_room: check the coal colliders and callbacks, then throw
+    /// three pieces through the open hatch using the player's grab and attack actions. Batch:
     /// -batchmode -nographics -quit -projectPath ... -executeMethod RTXMnesia.EditorDev.CoalBurnerTests.RunBatch
     /// Result in Logs/AmnesiaImport.log.
     /// </summary>
@@ -24,6 +23,8 @@ namespace RTXMnesia.EditorDev
         {
             var log = new ImportLog();
             var simulationMode = Physics.simulationMode;
+            float volume = AudioListener.volume;
+            AudioListener.volume = 0f;
             Physics.simulationMode = SimulationMode.Script;
             try
             {
@@ -43,36 +44,75 @@ namespace RTXMnesia.EditorDev
                     log.Info($"{name}: direct CheckEntityCollision vs AreaBurner = {HplCollision.CheckEntityCollision(coal, area)}");
                 }
 
-                // The puzzle itself: three coal chunks posed inside the trigger, then steps.
-                foreach (string name in new[] { "coal_1", "coal_2", "coal_3" })
+                // Stage each piece within reach outside the hatch. The player's throw supplies the only launch impulse.
+                Vector3 center = area.GameObject.transform.position;
+                var hatch = (PropSwingDoor)map.GetEntityByName("elevator_machine_hatch_1");
+                hatch.SetClosed(false, false);
+                var hinge = hatch.Joints[0];
+                var hatchBody = hinge.Child;
+                Vector3 pivot = hinge.PivotPoint;
+                var opening = Quaternion.AngleAxis((hinge.MaxAngle - hinge.GetAngle()) * Mathf.Rad2Deg, hinge.PinDir);
+                hatchBody.SetPose(pivot + opening * (hatchBody.Position - pivot), opening * hatchBody.Rotation);
+                player.PlaceAt(new Vector3(center.x + 1.65f, -7.995f, center.z), -Mathf.PI / 2f);
+                player.Crouch(true);
+                Step(map, 0.5f);
+                if (hatch.GetDoorState() != 1)
+                    throw new System.InvalidOperationException("The hatch did not stay open");
+                for (int i = 1; i <= 3; i++)
                 {
+                    string name = $"coal_{i}";
                     var coal = map.GetEntityByName(name) as HplProp;
                     if (coal == null) throw new System.InvalidOperationException($"{name}: missing");
                     if (!coal.CollideCallbacks.Any) throw new System.InvalidOperationException($"{name}: no collide callbacks registered");
                     var body = coal.MainBody;
                     if (body == null) throw new System.InvalidOperationException($"{name}: no main body");
-                    body.SetPose(area.GameObject.transform.position, body.Rotation);
+                    body.SetPose(player.LogicCameraPosition + new Vector3(-0.65f, -0.07f, 0f), body.Rotation);
+                    body.LinearVelocity = Vector3.zero;
+                    body.AngularVelocity = Vector3.zero;
                     Physics.SyncTransforms();
-                    if (!HplCollision.CheckEntityCollision(coal, area))
-                        throw new System.InvalidOperationException($"{name} posed in AreaBurner: the collision is not seen");
-                    Step(map, 0.2f);
-                    log.Info($"{name}: CoalOK = {LocalVar(map, "CoalOK")}");
+                    Aim(player, body.WorldCenterOfMass);
+                    Step(map, Time.fixedDeltaTime);
+                    player.DoAction(PlayerAction.Interact, true);
+                    if (player.States.CurrentType != PlayerStateType.InteractGrab)
+                        throw new System.InvalidOperationException($"{name}: player did not grab the coal");
+
+                    Aim(player, center + Vector3.up * 0.94f);
+                    Step(map, 0.15f);
+                    if (HplCollision.CheckEntityCollision(coal, area) || LocalVar(map, "CoalOK") != i - 1)
+                        throw new System.InvalidOperationException($"{name}: already counted before the throw");
+                    log.Info($"{name}: throwing from {body.Position:F3}, aim {player.LogicCameraRotation * Vector3.forward:F3}");
+                    player.DoAction(PlayerAction.Attack, true);
+                    player.DoAction(PlayerAction.Attack, false);
+                    player.DoAction(PlayerAction.Interact, false);
+                    Step(map, 1.5f);
+                    int count = LocalVar(map, "CoalOK");
+                    log.Info($"{name}: landed at {body.Position:F3}, CoalOK = {count}");
+                    if (count != i || !coal.InteractionDisabled)
+                        throw new System.InvalidOperationException($"{name}: not counted after the throw (CoalOK = {count}, expected {i})");
                 }
-                Step(map, 1f);
-                if (LocalVar(map, "CoalOK") != 3) throw new System.InvalidOperationException($"CoalOK = {LocalVar(map, "CoalOK")}, expected 3");
-                log.Info($"PASS: three coal chunks in AreaBurner give CoalOK = 3");
+                log.Info("PASS: three player throws into the burner give CoalOK = 3");
             }
             catch (System.Exception ex)
             {
                 log.Error($"FAIL: {ex.Message}\n{ex.StackTrace}");
-                Debug.LogError($"FAIL: {ex.Message}");
+                throw;
             }
             finally
             {
                 Physics.simulationMode = simulationMode;
                 HplGame.Reset();
+                AudioListener.volume = volume;
                 log.Save("Coal burner diagnostics");
             }
+        }
+
+        static void Aim(AmnesiaPlayer player, Vector3 target)
+        {
+            Vector3 direction = target - player.LogicCameraPosition;
+            float yaw = Mathf.Atan2(direction.x, direction.z);
+            float pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude);
+            player.AddLook(Mathf.DeltaAngle(player.Yaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad,
+                           pitch - player.Pitch);
         }
 
         static void LogColliders(ImportLog log, string what, HplEntity entity)
@@ -105,6 +145,7 @@ namespace RTXMnesia.EditorDev
             player.GetType().GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.Invoke(player, null);
             player.GetType().GetMethod("Start", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.Invoke(player, null);
             var map = UnityEngine.Object.FindAnyObjectByType<HplMap>();
+            map.disableAutoSaves = true;
             map.Build();
             map.Begin();
             return (map, player);

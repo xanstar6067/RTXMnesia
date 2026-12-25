@@ -275,6 +275,13 @@ namespace RTXMnesia.ScriptApi
             foreach (var area in GetComponentsInChildren<AmnesiaArea>(true))
             {
                 if (IsTemplate(area.transform)) continue;
+                if (area.name == "AreaBurner" && area.areaType == "Script" && MapName == "13_machine_room"
+                    && area.TryGetComponent(out BoxCollider burner))
+                {
+                    // Coal can settle above the original trigger when it lands on other pieces.
+                    area.size.y = 2f;
+                    burner.size = area.size;
+                }
                 switch (area.areaType)
                 {
                     case "PlayerStart":
