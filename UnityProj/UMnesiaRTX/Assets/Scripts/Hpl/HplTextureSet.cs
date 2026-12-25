@@ -191,6 +191,7 @@ namespace RTXMnesia.Hpl
             "HplEnhancedMaterials/static_objects/castlebase/church_wall/church_window" or
             "HplEnhancedMaterials/static_objects/castlebase/wall/door_frame_elevator" or
             "HplEnhancedMaterials/static_objects/dungeonbase/special/destroyed_elevator_portal" or
+            "HplEnhancedMaterials/static_objects/dungeonbase/wall/dungeonbase" or
             "HplEnhancedMaterials/static_objects/ptest/cellman/cellman";
 
         static Material Variant(Material original)

@@ -69,6 +69,8 @@ namespace RTXMnesia.EditorDev
             var roaches = bugs.Where(b => b.Animation == null).ToList();
             check(rats.Count == 12 && roaches.Count == 22, $"15_prison_north: 12 rats with animations and 22 cockroaches are CritterBug props ({rats.Count} / {roaches.Count})");
             check(bugs.All(b => !b.CanInteract(b.CritterBody)), "critters can not be interacted with");
+            check(bugs.All(b => b.CritterBody.Rigidbody.excludeLayers.value == ~0),
+                "rats and cockroaches cannot push props");
             check(bugs.All(b => Quaternion.Angle(b.CritterBody.Rotation, Quaternion.identity) < 0.01f), "the rotation is removed from their bodies");
 
             var rat = rats.First(r => r.Active);
@@ -239,8 +241,9 @@ namespace RTXMnesia.EditorDev
         /// <summary>Before the map is built: a cockroach becomes a CritterSpider with the variables of spider.ent and its sphere.</summary>
         static void MakeSpider()
         {
+            // The jump needs open ground. Unity's unsorted result can start beside a wall.
             var roach = UnityEngine.Object.FindObjectsByType<AmnesiaEntity>(FindObjectsInactive.Include)
-                .First(e => e.entityType == "CritterBug" && e.file.EndsWith("cockroach.ent", StringComparison.OrdinalIgnoreCase) && e.gameObject.activeInHierarchy);
+                .OrderBy(e => e.hplId).First(e => e.entityType == "CritterBug" && e.file.EndsWith("cockroach.ent", StringComparison.OrdinalIgnoreCase) && e.gameObject.activeInHierarchy);
             var go = UnityEngine.Object.Instantiate(roach.gameObject, roach.transform.parent);
             go.name = "spider_test";
             var entity = go.GetComponent<AmnesiaEntity>();
@@ -277,7 +280,7 @@ namespace RTXMnesia.EditorDev
             return point + new Vector3(distance, 0f, 0f);
         }
 
-        static (HplMap map, AmnesiaPlayer player) Open(Action beforeBuild)
+        internal static (HplMap map, AmnesiaPlayer player) Open(Action beforeBuild)
         {
             string scenePath = LevelConverter.ScenePathFor(Path.Combine(AmnesiaPaths.SourceRoot, MapFile));
             EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);

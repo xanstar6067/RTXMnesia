@@ -203,6 +203,29 @@ namespace RTXMnesia.ScriptApi
             }
         }
 
+        // PhysX merges floor and roof contacts into a backwards push at z=53.4.
+        // Expand only this collision shell about y=0.85, keeping the batched model in place.
+        void AdjustTunnelClearance()
+        {
+            var tunnel = transform.Find("StaticObjects/special_tunnel_1");
+            if (!tunnel) return;
+            var surface = tunnel.Find("polySurface60");
+            if (!surface || !surface.TryGetComponent(out MeshCollider original) || !original.enabled) return;
+            const float stretch = 1.08f;
+            var pivot = new GameObject("TunnelClearance").transform;
+            pivot.SetParent(tunnel, false);
+            pivot.localPosition = Vector3.up * (0.85f * (1f - stretch));
+            pivot.localScale = new Vector3(1f, stretch, 1f);
+            var copy = new GameObject(surface.name) { layer = surface.gameObject.layer };
+            copy.transform.SetParent(pivot, false);
+            copy.transform.SetLocalPositionAndRotation(surface.localPosition, surface.localRotation);
+            copy.transform.localScale = surface.localScale;
+            var collider = copy.AddComponent<MeshCollider>();
+            collider.sharedMaterial = original.sharedMaterial;
+            collider.sharedMesh = original.sharedMesh;
+            original.enabled = false;
+        }
+
         /// <summary>Collects the scene into the script registries and creates the level script. Safe to call twice.</summary>
         public void Build()
         {
@@ -219,6 +242,7 @@ namespace RTXMnesia.ScriptApi
             Current = this;
             _level = GetComponent<AmnesiaLevel>();
             if (string.IsNullOrEmpty(mapFile) && _level != null) mapFile = _level.mapFile;
+            if (MapName == "15_prison_north") AdjustTunnelClearance();
             if (!menuBackground && player == null) player = FindAnyObjectByType<AmnesiaPlayer>(FindObjectsInactive.Include);
             // A map change loaded this scene: the player starts at the asked position (AmnesiaPlayer.Start). In the
             // editor only a tool that follows a map change has one pending (PlayerSimulation "door").

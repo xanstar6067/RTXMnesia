@@ -106,6 +106,9 @@ namespace RTXMnesia.Props
         {
             var body = CritterBody;
             if (body == null) return;
+            // Scripted movement teleports these bodies every tick. PhysX must not
+            // depenetrate furniture against them. They still navigate by raycasts.
+            if (this is PropCritterBug) body.Rigidbody.excludeLayers = ~0;
             Transform bodyT = body.Data.transform;
 
             // The mesh: a skinned model (posed as a whole) or the sub meshes (each keeps its local matrix).
