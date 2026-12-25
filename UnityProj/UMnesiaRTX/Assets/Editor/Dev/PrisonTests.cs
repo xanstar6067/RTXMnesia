@@ -14,7 +14,7 @@ namespace RTXMnesia.EditorDev
         /// <summary>
         /// Bug report 2026-12-25: the locked prison_section_static_1 (15_prison_north) creaked like an opening door.
         /// The creak was the move sound of the padlock's hinge: pressed past its 2° closed limit into the gate's
-        /// latch, the body fell into a two-step solver cycle (HplPhysicsBody.DampSolverJitter). Two checks: pushing
+        /// latch, the body fell into a two-step solver cycle (HplJoint.DampHingeLimitJitter). Two checks: pushing
         /// the locked gate with the InteractSwingDoor PID stays under the joint's move-sound threshold, and a body
         /// placed in the trap (past the limit, into the latch, with speed) settles without ever starting the creak.
         /// Batch: -executeMethod RTXMnesia.EditorDev.PrisonTests.LockedDoorBatch
@@ -27,6 +27,8 @@ namespace RTXMnesia.EditorDev
             try
             {
                 var (map, _) = CritterTests.Open(null);
+                if (map.sound == null || map.sound.Silent)
+                    throw new System.InvalidOperationException("Joint sound simulation is disabled");
                 var door = (PropSwingDoor)map.GetEntityByName("prison_section_static_1");
                 if (door == null || !door.Locked || !door.Closed)
                     throw new System.InvalidOperationException($"door state: {(door == null ? "null" : $"locked={door.Locked} closed={door.Closed}")}");

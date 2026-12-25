@@ -22,8 +22,7 @@ namespace RTXMnesia.Dynamics
         // let the angle pass the limit for a step.
         const float AngleLimitTolerance = 0.002f;
         const float DistanceLimitTolerance = 0.0005f;
-        /// <summary>Hinge limits resist this many degrees before them (JointLimits.contactDistance).</summary>
-        const float LimitContactDistance = 1f;
+        const float HingeJitterLimitWindow = 1f * Mathf.Deg2Rad;
 
         public readonly string Name;
         public readonly AmnesiaJoint Data;
@@ -214,6 +213,7 @@ namespace RTXMnesia.Dynamics
                     // so such a range has a free side: then the limits are soft ones done in BeforeSimulate.
                     _softLimits = limited && (MinAngle < -Mathf.PI || MaxAngle > Mathf.PI || MinAngle > MaxAngle);
                     hinge.useLimits = limited && !_softLimits;
+                    ResetHingeJitter();
                     if (!hinge.useLimits) break;
                     // HingeJoint.angle has the sense of GetAngle (the AngleAxis rotation about the axis; checked by
                     // RTXMnesia.EditorDev.PhysicsTests), so the HPL2 range is the PhysX range.
@@ -266,6 +266,58 @@ namespace RTXMnesia.Dynamics
         }
 
         // ------------------------------------------------------------------ simulation
+
+        float _hingeJitterSpeed;
+        int _hingeJitterFlips;
+        bool _hingeJitterAtMax;
+
+        void ResetHingeJitter()
+        {
+            _hingeJitterSpeed = 0f;
+            _hingeJitterFlips = 0;
+        }
+
+        // A contact can push a hinge past its stop (the prison padlock against the gate latch).
+        // Only damp reversals along the hinge axis near a hard stop. On short hinges such as the closed
+        // padlock, the two stop regions meet and a single cycle can cross from one stop region to the other.
+        internal void DampHingeLimitJitter()
+        {
+            if (Joint is not HingeJoint hinge || !hinge || !hinge.useLimits) return;
+            var body = Child.Rigidbody;
+            if (body.isKinematic || !Child.Active || body.IsSleeping() || (Parent != null && Parent.Enabled))
+            {
+                ResetHingeJitter();
+                return;
+            }
+
+            float angle = GetAngle();
+            float fromMin = Mathf.Abs(angle - MinAngle);
+            float fromMax = Mathf.Abs(angle - MaxAngle);
+            if (Mathf.Min(fromMin, fromMax) > HingeJitterLimitWindow)
+            {
+                ResetHingeJitter();
+                return;
+            }
+
+            bool atMax = MaxAngle - MinAngle > 2f * HingeJitterLimitWindow && fromMax < fromMin;
+            float speed = Vector3.Dot(body.angularVelocity, PinDir);
+            const float minSpeed = 1e-4f;
+            bool flip = atMax == _hingeJitterAtMax && Mathf.Abs(speed) > minSpeed &&
+                        Mathf.Abs(_hingeJitterSpeed) > minSpeed && speed * _hingeJitterSpeed < 0f;
+            _hingeJitterFlips = flip ? _hingeJitterFlips + 1 : 0;
+            _hingeJitterSpeed = speed;
+            _hingeJitterAtMax = atMax;
+            if (_hingeJitterFlips < 4) return;
+            body.linearVelocity *= 0.5f;
+            body.angularVelocity *= 0.5f;
+            if (_hingeJitterFlips < 8) return;
+
+            // The incompatible contact injects motion every step. Rest until the next real disturbance.
+            ResetHingeJitter();
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.Sleep();
+        }
 
         /// <summary>SubmitConstraints (hinge) / LimitCallback (slider): limit callbacks, sticky limits, auto sleep.</summary>
         internal void BeforeSimulate()
@@ -424,7 +476,7 @@ namespace RTXMnesia.Dynamics
             }
             else if (speed > Data.minMoveSpeed)
             {
-                // A solver limit cycle reverses the velocity every step (HplPhysicsBody.DampSolverJitter); real
+                // A solver limit cycle reverses the velocity every step (DampHingeLimitJitter); real
                 // joint travel keeps one direction for at least the count of steps the creak needs to start.
                 float dirSign = Mathf.Sign(Vector3.Dot(vel, PinDir));
                 if (_moveDirSign != 0f && dirSign != _moveDirSign) _speedCount = 0;

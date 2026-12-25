@@ -268,6 +268,7 @@ namespace RTXMnesia.Dynamics
                 else i++;
             }
             foreach (var body in Bodies) body.AfterSimulate(timeStep);
+            foreach (var joint in Joints) joint.DampHingeLimitJitter();
             foreach (var joint in Joints) joint.UpdateSound();
             SurfaceSounds.AfterSimulate(timeStep);
             foreach (var rope in Ropes) rope.UpdateAfterSimulate();

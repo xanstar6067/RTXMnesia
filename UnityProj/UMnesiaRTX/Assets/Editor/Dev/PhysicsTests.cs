@@ -88,6 +88,7 @@ namespace RTXMnesia.EditorDev
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 Hinge(log);
                 Slider(log);
+                CheckJitterAwayFromStops();
                 // Before / after the joint-zero pose on activation.
                 HplPhysicsWorld.JointZeroOnActivate = false;
                 InactiveHinge(log, "[no zero pose] ");
@@ -122,6 +123,45 @@ namespace RTXMnesia.EditorDev
             {
                 perStep?.Invoke();
                 world.Step(1f / 60f);
+            }
+        }
+
+        static void CheckJitterAwayFromStops()
+        {
+            foreach (bool jointed in new[] { false, true })
+            {
+                string name = jointed ? "Hinge mid-travel" : "Free prop";
+                var (entity, data) = Entity(name, Vector3.up, Vector3.one);
+                if (jointed)
+                {
+                    var jointObject = new GameObject("Joint");
+                    jointObject.transform.SetParent(entity.transform, false);
+                    var hinge = jointObject.AddComponent<AmnesiaJoint>();
+                    hinge.type = HplJointType.Hinge;
+                    hinge.childBody = data;
+                    hinge.pinDir = Vector3.up;
+                    hinge.maxAngle = 90f * Mathf.Deg2Rad;
+                }
+
+                var world = new HplPhysicsWorld();
+                var body = world.AddEntity(entity.transform, null, false).Single();
+                if (jointed) body.SetPose(body.Position, Quaternion.AngleAxis(45f, Vector3.up));
+
+                // Feed the same alternating output as a solver cycle while the body is free of a stop.
+                Vector3 travel = Vector3.right * 2f;
+                for (int step = 0; step < 12; step++)
+                {
+                    Vector3 spin = Vector3.up * (step % 2 == 0 ? 1f : -1f);
+                    body.Rigidbody.WakeUp();
+                    body.LinearVelocity = travel;
+                    body.AngularVelocity = spin;
+                    world.AfterSimulate(Time.fixedDeltaTime);
+                    if (body.Rigidbody.IsSleeping() || body.LinearVelocity != travel || body.AngularVelocity != spin)
+                        throw new System.InvalidOperationException($"{name}: unexpected damping at step {step}");
+                }
+
+                Object.DestroyImmediate(entity);
+                Debug.Log($"PASS {name}: alternating spin preserves linear and angular velocity");
             }
         }
 
