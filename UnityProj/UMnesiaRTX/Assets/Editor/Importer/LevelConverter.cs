@@ -43,8 +43,6 @@ namespace RTXMnesia.Importer
 
         // Spots without a gobo use the "short fade" falloff over the cone: full strength until ~80% of the angle.
         const float SpotInnerAngleFraction = 0.8f;
-        const StaticEditorFlags StaticFlags =
-            StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic;
 
         readonly string _mapAbsolute;
         readonly string _mapRelative;
@@ -437,7 +435,7 @@ namespace RTXMnesia.Importer
         static void SetStatic(GameObject go)
         {
             foreach (var t in go.GetComponentsInChildren<Transform>(true))
-                GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticFlags);
+                GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic);
         }
 
         static void SetCastShadows(GameObject go, bool castShadows)

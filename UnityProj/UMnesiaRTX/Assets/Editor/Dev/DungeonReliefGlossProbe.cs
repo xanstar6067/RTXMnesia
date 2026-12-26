@@ -49,8 +49,8 @@ namespace RTXMnesia.EditorDev
             try
             {
                 var samples = FindSamples(created);
-                foreach (var light in Object.FindObjectsByType<AmnesiaLight>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) light.gameObject.SetActive(false);
-                foreach (var light in Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) light.enabled = false;
+                foreach (var light in Object.FindObjectsByType<AmnesiaLight>()) light.gameObject.SetActive(false);
+                foreach (var light in Object.FindObjectsByType<Light>()) light.enabled = false;
 
                 var camera = new GameObject("Gloss probe camera").AddComponent<Camera>(); created.Add(camera.gameObject);
                 camera.nearClipPlane = .02f; camera.farClipPlane = 60; camera.fieldOfView = 30;
@@ -113,7 +113,7 @@ namespace RTXMnesia.EditorDev
 
         static List<Sample> FindSamples(List<Object> created)
         {
-            var all = Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var all = Object.FindObjectsByType<Transform>();
             Transform Find(string name) => all.FirstOrDefault(t => t.name == name) ?? throw new InvalidOperationException("Missing dev_room sample: " + name);
             Texture2D Mask(string material)
             {
@@ -199,7 +199,7 @@ namespace RTXMnesia.EditorDev
             var diffuse = Render(camera, frames);
 
             // Mask and coverage: only the sample, unlit; the measured materials show the stone mask, the rest stays black.
-            var hidden = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(r => r.enabled && !sample.renderers.Contains(r)).ToList();
+            var hidden = Object.FindObjectsByType<Renderer>().Where(r => r.enabled && !sample.renderers.Contains(r)).ToList();
             foreach (var r in hidden) r.enabled = false;
             Material Unlit(Material m, Texture texture, Color color)
             {
