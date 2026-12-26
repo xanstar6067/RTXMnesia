@@ -1,8 +1,11 @@
+using System.IO;
 using System.Linq;
+using UnityEditor;
 using UnityEngine;
 using UnityEditor.SceneManagement;
 using RTXMnesia.Dynamics;
 using RTXMnesia.Hpl;
+using RTXMnesia.Importer;
 using RTXMnesia.Player;
 using RTXMnesia.Props;
 using RTXMnesia.World;
@@ -109,6 +112,55 @@ namespace RTXMnesia.EditorDev
             }
             Debug.Log("PASS prison wall materials");
             Hpl.HplEnhancedTextures.Shutdown();
+        }
+
+        public static void StairsBatch()
+        {
+            AudioListener.volume = 0f;
+            string[] paths =
+            {
+                "dungeonbase/dungeonbase",
+                "dungeonbase/special/destroyed_elevator_portal",
+                "castlebase/wall/door_frame_elevator",
+                "castlebase/stairs/castlebase_stairs",
+                "castlebase/stairs/castlebase_stairs_worn",
+                "dungeonbase/stairs/stairs_metal_spiral",
+                "mansionbase/stairs/mansionbase_stairs",
+                "cellarbase/stairs/cellarbase_stone_stairs",
+                "cellarbase/cellarbase_details",
+                "cellarbase/cellarbase_wood_beams",
+                "cisternbase/cisternbase"
+            };
+            if (System.Environment.GetCommandLineArgs().Contains("-reimportStairMaterials"))
+                MaterialConverter.ConvertMaterials(paths.Select(p => Path.Combine(AmnesiaPaths.SourceRoot, "static_objects", p + ".mat")).ToArray(),
+                    false, "Stair materials");
+
+            var scene = EditorSceneManager.OpenScene("Assets/AmnesiaImported/Levels/maps/main/ch02/15_prison_north.unity");
+            var stair = GameObject.Find("stairs_default_10").GetComponentInChildren<MeshRenderer>();
+            var prisonAtlas = AssetDatabase.LoadAssetAtPath<Material>(AmnesiaPaths.MaterialsRoot + "/static_objects/dungeonbase/dungeonbase.mat");
+            if (prisonAtlas == null || stair.sharedMaterial != prisonAtlas)
+                throw new System.InvalidOperationException("The staircase from the report does not use the expected dungeon atlas");
+
+            foreach (string path in paths)
+            {
+                var classic = AssetDatabase.LoadAssetAtPath<Material>(AmnesiaPaths.MaterialsRoot + "/static_objects/" + path + ".mat");
+                var enhanced = HplEnhancedTextures.ResolveMaterial(classic, true);
+                foreach (var material in new[] { classic, enhanced })
+                    if (material == null || material.GetFloat("_DisplacementMode") != 0f ||
+                        material.IsKeywordEnabled("_PIXEL_DISPLACEMENT") || !material.GetTexture("_NormalMap"))
+                        throw new System.InvalidOperationException($"Unexpected stair material: {path} ({material})");
+            }
+            foreach (bool enhanced in new[] { true, false })
+            {
+                HplEnhancedTextures.ApplyScene(scene, enhanced);
+                var material = stair.sharedMaterial;
+                if ((material == prisonAtlas) == enhanced ||
+                    HplEnhancedRelief.SurfaceMaterial(material) != HplEnhancedTextures.ResolveMaterial(prisonAtlas, enhanced) ||
+                    material.IsKeywordEnabled("_PIXEL_DISPLACEMENT"))
+                    throw new System.InvalidOperationException($"The staircase material did not switch: enhanced={enhanced}");
+            }
+            HplEnhancedTextures.Shutdown();
+            Debug.Log($"PASS {paths.Length} stair materials and the staircase from the report");
         }
 
         public static void RunBatch()

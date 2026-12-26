@@ -357,11 +357,8 @@ namespace RTXMnesia.Importer
             // A cutout gets no pixel displacement: its outline is the alpha of the displaced texel, so a flat cutout (the
             // pebbles01-04 decal, HeightMapScale 0.1) slid and shrank by up to its whole depth as the view turned. Its
             // normal map still gives the relief.
-            // Prison doorway jambs and adjacent wall strips share an atlas. At grazing
-            // angles the 6 cm offset makes the masonry slide across the corner.
-            bool prisonWall = AmnesiaPaths.ToSourceRelative(src.SourcePath).Equals(
-                "static_objects/dungeonbase/wall/dungeonbase.mat", StringComparison.OrdinalIgnoreCase);
-            var height = alphaTested || prisonWall ? null : tex(TextureRole.Height);
+            string materialPath = Path.ChangeExtension(AmnesiaPaths.ToSourceRelative(src.SourcePath), null);
+            var height = alphaTested || HplTextureSet.DisablePixelDisplacement(materialPath) ? null : tex(TextureRole.Height);
             if (height != null)
             {
                 float amplitudeCm = src.Float("HeightMapScale", 0.05f) * HeightScaleToPomCm;

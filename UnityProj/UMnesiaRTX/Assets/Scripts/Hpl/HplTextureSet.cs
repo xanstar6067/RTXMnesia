@@ -10,6 +10,16 @@ namespace RTXMnesia.Hpl
     public sealed class HplTextureSet : ScriptableObject
     {
         public const string ResourceName = "HplEnhancedTextures";
+
+        // The treads and risers share atlas materials with discontinuous UVs across their edges.
+        // Pixel displacement can pull another part of the atlas onto an edge at grazing angles.
+        public static bool DisablePixelDisplacement(string materialPath) => materialPath.ToLowerInvariant() is
+            "static_objects/dungeonbase/dungeonbase" or
+            "static_objects/dungeonbase/wall/dungeonbase" or
+            "static_objects/dungeonbase/special/destroyed_elevator_portal" or
+            "static_objects/castlebase/wall/door_frame_elevator" or
+            "static_objects/castlebase/stairs/castlebase_stairs" or
+            "static_objects/castlebase/stairs/castlebase_stairs_worn";
         [Serializable]
         public struct Entry
         {
@@ -186,13 +196,14 @@ namespace RTXMnesia.Hpl
         // These atlases pack unrelated surfaces next to each other. At grazing angles POM
         // pulls neighbouring texels across a seam, e.g. a second lip on the elevator steps.
         // Keep the normal maps and the independent geometric relief where available.
-        static bool DisableAtlasPom(HplTextureSet.Entry entry) => entry.enhancedResource is
+        const string EnhancedMaterialPrefix = "HplEnhancedMaterials/";
+
+        static bool DisableAtlasPom(HplTextureSet.Entry entry) => (entry.enhancedResource is
             "HplEnhancedMaterials/static_objects/mansionbase/special/outside_wall" or
             "HplEnhancedMaterials/static_objects/castlebase/church_wall/church_window" or
-            "HplEnhancedMaterials/static_objects/castlebase/wall/door_frame_elevator" or
-            "HplEnhancedMaterials/static_objects/dungeonbase/special/destroyed_elevator_portal" or
-            "HplEnhancedMaterials/static_objects/dungeonbase/wall/dungeonbase" or
-            "HplEnhancedMaterials/static_objects/ptest/cellman/cellman";
+            "HplEnhancedMaterials/static_objects/ptest/cellman/cellman") ||
+            (entry.enhancedResource != null && entry.enhancedResource.StartsWith(EnhancedMaterialPrefix, StringComparison.Ordinal) &&
+                HplTextureSet.DisablePixelDisplacement(entry.enhancedResource.Substring(EnhancedMaterialPrefix.Length)));
 
         static Material Variant(Material original)
         {

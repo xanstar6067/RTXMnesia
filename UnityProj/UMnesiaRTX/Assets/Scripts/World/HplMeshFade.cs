@@ -45,8 +45,13 @@ namespace RTXMnesia.World
             fade = new Material(material) { name = material.name + " (fade)", hideFlags = HideFlags.DontSave };
             fade.SetFloat("_SurfaceType", 1f);
             fade.SetFloat("_BlendMode", 0f); // alpha
+            fade.SetFloat("_EnableBlendModePreserveSpecularLighting", 0f);
             if (fade.HasProperty("_TransparentZWrite")) fade.SetFloat("_TransparentZWrite", 1f);
             if (fade.HasProperty("_EnableFogOnTransparent")) fade.SetFloat("_EnableFogOnTransparent", 1f);
+            // Opaque models are visible through HplWater via the color pyramid. Include their fading copies in
+            // that pyramid as well, so the water pass can still sample them (e.g. props in the acid barrel).
+            if (material.GetFloat("_SurfaceType") == 0f)
+                HDMaterial.SetRenderingPass(fade, HDMaterial.RenderingPass.BeforeRefraction);
             HDMaterial.ValidateMaterial(fade);
             s_fadeMaterials[material] = fade;
             return fade;

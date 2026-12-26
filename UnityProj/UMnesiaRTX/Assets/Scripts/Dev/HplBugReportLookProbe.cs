@@ -26,6 +26,9 @@ namespace RTXMnesia.Dev
         public const string ExitCodeKey = "RTXMnesia.BugReportTests.LookExitCode";
         const string ResultFile = "Logs/BugReportLook.txt";
 
+        void Awake() => AudioListener.volume = 0f;
+        void LateUpdate() => AudioListener.volume = 0f;
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);

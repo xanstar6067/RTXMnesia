@@ -32,6 +32,8 @@ namespace RTXMnesia.EditorDev
         [MenuItem("Tools/RTXMnesia/Tests/Signs, barrels, stones, sliders, fade, completion, keys, water")]
         public static void RunBatch()
         {
+            float previousVolume = AudioListener.volume;
+            AudioListener.volume = 0f;
             var log = new ImportLog();
             int checks = 0;
             void Check(bool condition, string message)
@@ -86,6 +88,7 @@ namespace RTXMnesia.EditorDev
                 HplSavedMaps.Reset();
                 HplInsanity.ResetSession();
                 HplGame.Reset();
+                if (!Application.isBatchMode) AudioListener.volume = previousVolume;
             }
             if (failed && Application.isBatchMode) EditorApplication.Exit(1);
         }
@@ -155,8 +158,15 @@ namespace RTXMnesia.EditorDev
             check(!barrel.Active && map.DissolveEntities.Count == 1, "off: the prop goes, a dissolve copy of its model stays");
             Step(map, 0.5f);
             var dissolveRenderers = map.transform.Find("HplDissolve (runtime)").GetComponentsInChildren<MeshRenderer>();
-            check(dissolveRenderers.Length > 0 && dissolveRenderers.All(r => r.sharedMaterials.All(m => m.GetFloat("_SurfaceType") == 1f)) &&
-                  Mathf.Abs(map.DissolveEntities[0].Alpha - 0.5f) < 0.05f, $"halfway: transparent copy at coverage {map.DissolveEntities[0].Alpha:0.00}");
+            var block = new MaterialPropertyBlock();
+            check(dissolveRenderers.Length > 0 && dissolveRenderers.All(r =>
+            {
+                r.GetPropertyBlock(block, 0);
+                return block.GetColor("_BaseColor").a is > 0.45f and < 0.55f && r.sharedMaterials.All(m =>
+                    m.GetFloat("_SurfaceType") == 1f && m.GetFloat("_EnableBlendModePreserveSpecularLighting") == 0f &&
+                    m.renderQueue is >= 2650 and <= 2850); // HDRP BeforeRefraction
+            }) && Mathf.Abs(map.DissolveEntities[0].Alpha - 0.5f) < 0.05f,
+                $"halfway: transparent copy in the refraction buffer at coverage {map.DissolveEntities[0].Alpha:0.00}");
             Step(map, 0.6f);
             check(map.DissolveEntities.Count == 0, "after the fade time the copy is gone");
             var renderer = barrel.GameObject.GetComponentsInChildren<MeshRenderer>(true).First(r => r.sharedMaterial != null && r.sharedMaterial.shader.name == "HDRP/Lit");
