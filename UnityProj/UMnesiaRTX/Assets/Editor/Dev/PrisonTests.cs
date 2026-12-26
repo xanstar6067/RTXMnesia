@@ -8,6 +8,7 @@ using RTXMnesia.Hpl;
 using RTXMnesia.Importer;
 using RTXMnesia.Player;
 using RTXMnesia.Props;
+using RTXMnesia.ScriptApi;
 using RTXMnesia.World;
 
 namespace RTXMnesia.EditorDev
@@ -112,6 +113,89 @@ namespace RTXMnesia.EditorDev
             }
             Debug.Log("PASS prison wall materials");
             Hpl.HplEnhancedTextures.Shutdown();
+        }
+
+        public static void AcidBatch()
+        {
+            AudioListener.volume = 0f;
+            var simulationMode = Physics.simulationMode;
+            Physics.simulationMode = SimulationMode.Script;
+            try
+            {
+                var (map, _) = CritterTests.Open(null);
+                map.runScript = true;
+                map.Script.OnStart();
+                var barrel = map.GetEntityByName("acid_container_1");
+                var acid = (HplArea)map.GetEntityByName("LiquidArea_1");
+                foreach (var (name, tilt, direction) in new[]
+                {
+                    ("object_5", 0f, Vector3.down),
+                    ("object_8", 32f, new Vector3(0f, -0.75f, 0.66f).normalized),
+                    ("object_9", 55f, Vector3.down),
+                })
+                {
+                    var prop = (HplProp)map.GetEntityByName(name);
+                    var body = prop.MainBody;
+                    var launch = new Vector3(barrel.GameObject.transform.position.x, acid.Liquid.SurfaceY + 0.63f,
+                        barrel.GameObject.transform.position.z) - Vector3.ProjectOnPlane(direction, Vector3.up) * 0.48f;
+                    body.SetPose(launch, Quaternion.Euler(tilt, 0f, 0f));
+                    body.LinearVelocity = direction * prop.GetGrabData().grabThrowImpulse;
+                    int steps = 0;
+                    while (prop.Active && steps < 20)
+                    {
+                        map.Step(Time.fixedDeltaTime);
+                        steps++;
+                    }
+                    var fade = map.DissolveEntities.Single(d => d.Name == name + "_Dissolve");
+                    if (prop.Active || fade.Alpha != 1f || body.Position.y < acid.Liquid.SurfaceY - 0.1f)
+                        throw new System.InvalidOperationException($"{name}: no visible dissolve at acid contact, y={body.Position.y}, steps={steps}");
+                    var dissolveModel = map.transform.Find("HplDissolve (runtime)/" + fade.Name);
+                    var renderer = dissolveModel.GetComponentInChildren<MeshRenderer>();
+                    Vector3 pose = renderer.transform.position;
+                    int stepsPerSecond = Mathf.RoundToInt(1f / Time.fixedDeltaTime);
+                    for (int step = 0; step < stepsPerSecond; step++) map.Step(Time.fixedDeltaTime);
+                    var block = new MaterialPropertyBlock();
+                    renderer.GetPropertyBlock(block, 0);
+                    if (fade.Alpha is < 0.48f or > 0.52f || block.GetColor("_BaseColor").a is < 0.48f or > 0.52f ||
+                        (renderer.transform.position - pose).sqrMagnitude > 0.000001f)
+                        throw new System.InvalidOperationException($"{name}: the copy moved or did not become translucent");
+                    for (int step = 0; step < stepsPerSecond - 2; step++) map.Step(Time.fixedDeltaTime);
+                    if (!map.DissolveEntities.Contains(fade) || dissolveModel == null)
+                        throw new System.InvalidOperationException($"{name}: the dissolve finished before two seconds");
+                    for (int step = 0; step < 4; step++) map.Step(Time.fixedDeltaTime);
+                    if (map.DissolveEntities.Contains(fade) || dissolveModel != null)
+                        throw new System.InvalidOperationException($"{name}: the dissolve did not finish");
+                    Debug.Log($"PASS acid {name}: contact after {steps} steps, two-second fade at y={pose.y:0.00}");
+                }
+
+                // Isolate the same basket from solid contacts and check that fluid drag slows its spin.
+                var basket = (HplProp)map.GetEntityByName("object_10");
+                var basketBody = basket.MainBody;
+                basketBody.SetPose(new Vector3(0f, 500f, 0f), Quaternion.identity);
+                basketBody.Gravity = false;
+                var spin = new Vector3(0f, 5f, 0f);
+                basketBody.AngularVelocity = spin;
+                Physics.SyncTransforms();
+                HplBuoyancy.Apply(basketBody, 501f, 0f, Time.fixedDeltaTime);
+                Physics.Simulate(Time.fixedDeltaTime);
+                var slowed = basketBody.AngularVelocity;
+                if (Vector3.Dot(spin, slowed) <= 0f || slowed.magnitude >= spin.magnitude)
+                    throw new System.InvalidOperationException($"Basket drag reversed or accelerated the rotation: {slowed}");
+                Debug.Log($"PASS basket spin in liquid: {spin.magnitude:0.00} to {slowed.magnitude:0.00} rad/s");
+
+                var hanging = (HplProp)map.GetEntityByName("pig_corpse_hanging_1");
+                var floor = (HplProp)map.GetEntityByName("object_1");
+                foreach (var pig in new[] { hanging, floor })
+                {
+                    if (pig.PhysicsBodies.Any(b => b.Mass != (pig == floor || b.Data.material == "Organic" ? 2f : 1f) * b.Data.mass))
+                        throw new System.InvalidOperationException($"{pig.Name}: wrong body mass");
+                    var grab = pig.GetGrabData();
+                    if (grab.grabThrowImpulse != (pig == hanging ? 5f : 2.5f))
+                        throw new System.InvalidOperationException($"{pig.Name}: wrong throw speed");
+                }
+                Debug.Log("PASS heavier pig carcasses and reduced throw speed");
+            }
+            finally { Physics.simulationMode = simulationMode; }
         }
 
         public static void StairsBatch()

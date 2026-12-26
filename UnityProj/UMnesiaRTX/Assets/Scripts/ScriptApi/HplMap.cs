@@ -351,6 +351,8 @@ namespace RTXMnesia.ScriptApi
                 prop.Load(this, PhysicsWorld);
                 AddEntity(prop);
             }
+            if (placementMap == "15_prison_north") AlignAcidContactToSurface();
+
             // All entities exist and stand as loaded (a save is applied in Begin): jointed bodies resting in others.
             PhysicsWorld.IgnoreRestOverlaps();
             SetCharacterShapes();
@@ -400,6 +402,25 @@ namespace RTXMnesia.ScriptApi
             if (Application.isPlaying && !menuBackground) HplEnhancedLighting.Attach(this);
             _devRoom?.Initialize(this);
             if (!menuBackground && !IsBenchmark) Dev.HplDebugSession.Prepare(this);
+        }
+
+        void AlignAcidContactToSurface()
+        {
+            if (GetEntityByName("AcidArea") is not HplArea acid || !acid.GameObject.TryGetComponent(out BoxCollider box) ||
+                GetEntityByName("acid_container_1") is not HplProp barrel) return;
+
+            foreach (var renderer in barrel.GameObject.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!System.Array.Exists(renderer.sharedMaterials, m => m != null && m.shader.name == "RTXMnesia/HplWater")) continue;
+                float surfaceY = box.transform.InverseTransformPoint(renderer.bounds.center).y;
+                float extension = surfaceY - (box.center.y + box.size.y * 0.5f);
+                if (extension <= 0f) continue;
+
+                // Extend the top of the prop trigger to the rendered liquid. Keep its bottom and footprint.
+                // AcidDamage and the liquid's buoyancy box are independent.
+                box.size += Vector3.up * extension;
+                box.center += Vector3.up * (extension * 0.5f);
+            }
         }
 
         /// <summary>The water world reflection of this map (null: no such water or not in Play mode).</summary>

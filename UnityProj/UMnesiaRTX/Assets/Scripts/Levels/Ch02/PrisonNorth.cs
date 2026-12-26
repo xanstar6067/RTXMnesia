@@ -1,3 +1,4 @@
+using RTXMnesia.Player;
 using RTXMnesia.ScriptApi;
 
 namespace RTXMnesia.Levels.Ch02
@@ -194,7 +195,15 @@ namespace RTXMnesia.Levels.Ch02
         	PlaySoundAtEntity("burn"+asParent, "gameplay_acid_web", asChild, 1.0f, false);
         	PlaySoundAtEntity("burn2"+asParent, "puzzle_acid", asChild, 0.0f, false);
 
-        	AddTimer(asParent, 1.0f, nameof(TimerVanishOA));
+            if (asParent.StartsWith("object_", System.StringComparison.Ordinal))
+            {
+                // Capture the visible pose at contact and spend the original two seconds on the fade.
+                if (GetPropIsInteractedWith(asParent))
+                    Player.States.ChangeState(PlayerStateType.Normal);
+                SetPropActiveAndFade(asParent, false, 2.0f);
+                AddTimer(asParent, 1.0f, nameof(TimerStopAcidBurn));
+            }
+            else AddTimer(asParent, 1.0f, nameof(TimerVanishOA));
         	AddTimer("light", 1.5f, nameof(TimerVanishOA));
         }
         void TimerVanishOA(string asTimer)
@@ -225,6 +234,9 @@ namespace RTXMnesia.Levels.Ch02
 
         	StopSound("burn"+asTimer, 1.0f);
         }
+
+        void TimerStopAcidBurn(string asTimer) => StopSound("burn" + asTimer, 1.0f);
+
         //END ACID PUZZLE//
         ///////////////////
 

@@ -117,6 +117,7 @@ namespace RTXMnesia.Props
                     _grab.torqueMul = VarFloat("GrabTorqueMul", 1f);
                     _grab.useRotation = VarBool("GrabUseRotation", true);
                     _grabSkipNonOuterBodies = VarBool("GrabSkipNonOuterBodies", false);
+                    TunePigCarcass();
                     if (MaxFocusDistance <= 0f) MaxFocusDistance = ConfigFloat("Grab_DefaultMaxFocusDist");
                     break;
                 case ObjectType.Push:
@@ -139,6 +140,22 @@ namespace RTXMnesia.Props
                     if (MaxFocusDistance <= 0f) MaxFocusDistance = ConfigFloat("Slide_DefaultMaxFocusDist");
                     break;
             }
+        }
+
+        void TunePigCarcass()
+        {
+            string file = System.IO.Path.GetFileName(Component.file)?.ToLowerInvariant();
+            if (file is not ("pig_corpse.ent" or "pig_corpse_hanging.ent")) return;
+
+            const float massMultiplier = 2f;
+            foreach (var body in PhysicsBodies)
+                if (!body.IsStatic && (file == "pig_corpse.ent" || body.Data.material == "Organic"))
+                    body.Mass *= massMultiplier;
+
+            // The grab PID scales with mass, and a throw supplies a velocity change. Tune those separately.
+            _grab.forceMul /= massMultiplier;
+            _grab.torqueMul /= massMultiplier;
+            _grab.grabThrowImpulse /= massMultiplier;
         }
 
         protected override void LoadInstanceVariables()

@@ -20,7 +20,7 @@ namespace RTXMnesia.Dynamics
         const float LinearDamp = 10f, AngularDamp = 2f;
 
         /// <summary>The forces of one step on a body whose buoyancy is active (plane: y = <paramref name="surfaceY"/>).</summary>
-        public static void Apply(HplPhysicsBody body, float surfaceY, float density)
+        public static void Apply(HplPhysicsBody body, float surfaceY, float density, float timeStep)
         {
             var rb = body.Rigidbody;
             if (rb.isKinematic || rb.mass <= 0.01f) return;
@@ -28,8 +28,18 @@ namespace RTXMnesia.Dynamics
 
             Vector3 force = -Physics.gravity * (density * volume);
             Vector3 torque = Vector3.Cross(center - rb.worldCenterOfMass, force);
-            force -= rb.linearVelocity * LinearDamp;
-            torque -= rb.angularVelocity * AngularDamp;
+            // Integrate drag implicitly so it cannot reverse velocity in one step. On a light prop, a
+            // principal moment can be much smaller than AngularDamp * dt, making explicit drag add energy.
+            force -= rb.linearVelocity * (LinearDamp / (1f + LinearDamp * timeStep / rb.mass));
+            Quaternion inertiaFrame = rb.rotation * rb.inertiaTensorRotation;
+            Vector3 angular = Quaternion.Inverse(inertiaFrame) * rb.angularVelocity;
+            Vector3 inertia = rb.inertiaTensor;
+            float dragStep = AngularDamp * timeStep;
+            var angularDrag = new Vector3(
+                angular.x * inertia.x / (inertia.x + dragStep),
+                angular.y * inertia.y / (inertia.y + dragStep),
+                angular.z * inertia.z / (inertia.z + dragStep));
+            torque -= inertiaFrame * (angularDrag * AngularDamp);
             rb.AddForce(force, ForceMode.Force);
             rb.AddTorque(torque, ForceMode.Force);
         }
