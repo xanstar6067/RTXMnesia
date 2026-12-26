@@ -7,13 +7,32 @@ using UnityEngine.Rendering;
 namespace RTXMnesia.Importer
 {
     /// <summary>
-    /// Deviations from the original maps (docs/Reference/LevelImport.md, «Правки карт»): static objects cut by a plane.
-    /// The part with normal · p &lt; distance (HPL2 world space) is removed from the instance's meshes (a cut copy,
-    /// the cut edge interpolates every vertex attribute) and its box colliders (shortened along the box axis the
-    /// plane is perpendicular to). Shared model meshes are not changed.
+    /// Local corrections to imported maps (docs/Reference/LevelImport.md, «Правки карт»).
     /// </summary>
     static class HplMapFixes
     {
+        const string ControlRoom = "maps/main/ch02/17_control_room.map";
+        const string Transept = "maps/main/ch02/23_torture_transept.map";
+        const string Choir = "maps/main/ch02/24_torture_choir_east.map";
+
+        static bool IsMap(string map, string expected) =>
+            string.Equals(map.Replace('\\', '/'), expected, StringComparison.OrdinalIgnoreCase);
+
+        public static bool SkipStatic(string map, string name, ImportLog log)
+        {
+            if (name != "filth_rust02_2" || !IsMap(map, ControlRoom)) return false;
+            log.Info($"Map fix: removed floating rust plane {name} and its collision");
+            return true;
+        }
+
+        public static Vector2 PlaneUvOffset(string map, int id, string name, ImportLog log)
+        {
+            // End panels at the two seams below the bridge. Their neighbors span 7.5 texture repeats.
+            if (id is not (1372 or 1379) || !IsMap(map, Choir)) return Vector2.zero;
+            log.Info($"Map fix: aligned U phase of {name} (ID {id}) below the bridge");
+            return new Vector2(0.5f, 0f);
+        }
+
         readonly struct Trim
         {
             public readonly string map, name;
@@ -30,13 +49,15 @@ namespace RTXMnesia.Importer
             new("maps/main/ch01/00_rainy_hall.map", "wall_default_4", new Vector3(1f, 0f, 0f), 2.25f),
         };
 
-        /// <summary>Applies the cuts for <paramref name="go"/> (a placed static object); new meshes go through <paramref name="add"/>.</summary>
+        /// <summary>Corrects the placed instance; new meshes go through <paramref name="add"/>.</summary>
         public static void Apply(string mapRelative, GameObject go, Func<Mesh, Mesh> add, ImportLog log)
         {
-            string map = mapRelative.Replace('\\', '/');
+            if (go.name == "church_wall_church_floor_emblem_1" && IsMap(mapRelative, Transept))
+                AlignFloorEmblem(go, add, log);
+
             foreach (var trim in Trims)
             {
-                if (!string.Equals(trim.map, map, StringComparison.OrdinalIgnoreCase) || go.name != trim.name) continue;
+                if (go.name != trim.name || !IsMap(mapRelative, trim.map)) continue;
                 var plane = new Plane(HplSpace.Direction(trim.normal), 0f) { distance = -trim.distance };
                 int meshes = 0, boxes = 0, removed = 0;
                 var cut = new Dictionary<Mesh, Mesh>();
@@ -72,6 +93,50 @@ namespace RTXMnesia.Importer
                     }
                 }
                 log.Info($"Map fix: {trim.name} cut at HPL {trim.normal}·p = {trim.distance}: {meshes} meshes, {boxes} boxes shortened, {removed} disabled");
+            }
+        }
+
+        static void AlignFloorEmblem(GameObject go, Func<Mesh, Mesh> add, ImportLog log)
+        {
+            // The center disc uses the same atlas patch twice, rotated 180 degrees on the second half.
+            // Reflect U on that half around the center of the straight edge in the atlas.
+            const float radius = 2.745f;
+            const float mirroredEdgeSum = 0.966504f; // 0.177955 + 0.788549 at the ends of the top edge
+            foreach (var filter in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var source = filter.sharedMesh;
+                if (source == null || !source.isReadable) continue;
+                var positions = source.vertices;
+                var uv = source.uv;
+                if (uv.Length != positions.Length) continue;
+
+                var toRoot = go.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                var inHalf = new bool[positions.Length];
+                for (int i = 0; i < positions.Length; i++)
+                {
+                    var p = toRoot.MultiplyPoint3x4(positions[i]);
+                    inHalf[i] = p.z <= 0.001f && p.x * p.x + p.z * p.z < radius * radius;
+                }
+
+                var vertices = new HashSet<int>();
+                var triangles = source.triangles;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+                    if (!inHalf[a] || !inHalf[b] || !inHalf[c]) continue;
+                    vertices.Add(a);
+                    vertices.Add(b);
+                    vertices.Add(c);
+                }
+                if (vertices.Count == 0) continue;
+
+                foreach (int i in vertices) uv[i].x = mirroredEdgeSum - uv[i].x;
+                var mesh = UnityEngine.Object.Instantiate(source);
+                mesh.name = source.name + "_aligned_emblem";
+                mesh.uv = uv;
+                mesh.RecalculateTangents();
+                filter.sharedMesh = add(mesh);
+                log.Info($"Map fix: aligned the center floor emblem ({vertices.Count} vertices)");
             }
         }
 

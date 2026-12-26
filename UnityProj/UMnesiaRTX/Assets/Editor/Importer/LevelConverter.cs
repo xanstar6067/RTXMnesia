@@ -448,6 +448,7 @@ namespace RTXMnesia.Importer
 
         void PlaceStatic(XmlElement e, Transform parent)
         {
+            if (HplMapFixes.SkipStatic(_mapRelative, e.Str("Name"), _log)) return;
             string dae = Indexed(_staticFiles, e, "FileIndex");
             var prefab = Model(dae);
             if (prefab == null) return;
@@ -538,10 +539,11 @@ namespace RTXMnesia.Importer
             var vertices = new Vector3[4];
             var uvs = new Vector2[4];
             var normals = new Vector3[4];
+            var uvOffset = HplMapFixes.PlaneUvOffset(_mapRelative, e.Int("ID"), e.Str("Name"), _log);
             for (int i = 0; i < 4; i++)
             {
                 vertices[i] = HplSpace.Position(coords[i] - first);
-                uvs[i] = HplSpace.Uv(e.Vec2($"Corner{i + 1}UV"));
+                uvs[i] = HplSpace.Uv(e.Vec2($"Corner{i + 1}UV")) + uvOffset;
                 normals[i] = Vector3.up; // HPL2 always uses (0, 1, 0); planes in maps lie in XZ and are rotated.
             }
             var mesh = new Mesh { name = e.Str("Name"), vertices = vertices, uv = uvs, normals = normals };
