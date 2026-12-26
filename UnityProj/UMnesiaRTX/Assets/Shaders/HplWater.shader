@@ -78,6 +78,7 @@ Shader "RTXMnesia/HplWater"
                 // Set per renderer by HplWaterReflection (property block): 1 when the mirror frame is of this surface.
                 float _HplReflectionActive;
                 float _HplReflectionFlipY;
+                float _HplCisternWater;
             CBUFFER_END
 
             // HplLighting.SetTranslucentFog: fog start, end - start, 1 - fog alpha, falloff exponent; fog color (gamma).
@@ -224,7 +225,8 @@ Shader "RTXMnesia/HplWater"
                 // gl_FragCoord grows upwards, the screen uv here downwards.
                 float2 distortedUv = screenUv + float2(offsetPx.x, -offsetPx.y) * _ScreenSize.zw;
                 float thickness = 0;
-                if (enhanced)
+                bool cistern = _HplCisternWater > .5;
+                if (enhanced || cistern)
                 {
                     float depth = LinearEyeDepth(LoadCameraDepth(uint2(input.positionCS.xy)), _ZBufferParams);
                     thickness = max(0, depth - input.viewDepth) * length(input.positionRWS) / max(.001, input.viewDepth);
@@ -236,7 +238,15 @@ Shader "RTXMnesia/HplWater"
                     if (LinearEyeDepth(LoadCameraDepth(pixel), _ZBufferParams) < input.viewDepth)
                         distortedUv = screenUv;
                 }
-                float3 refraction = ToGamma(SampleCameraColor(saturate(distortedUv)));
+                float3 refracted = SampleCameraColor(saturate(distortedUv));
+                if (cistern)
+                {
+                    // A long ray through the basin loses contrast even where the reflection fades out.
+                    float3 transmission = exp(-min(thickness, 12.0) * float3(.48, .30, .22));
+                    float3 scattered = Luminance(max(refracted, 0)) * float3(.12, .22, .21);
+                    refracted = lerp(scattered, refracted, transmission);
+                }
+                float3 refraction = ToGamma(refracted);
 
                 float3 color;
                 int mode = (int)(_ReflectionMode + 0.5);
@@ -394,6 +404,7 @@ Shader "RTXMnesia/HplWater"
                 float _Cull;
                 float _HplReflectionActive;
                 float _HplReflectionFlipY;
+                float _HplCisternWater;
             CBUFFER_END
 
             float _HplWaterRtReflections;

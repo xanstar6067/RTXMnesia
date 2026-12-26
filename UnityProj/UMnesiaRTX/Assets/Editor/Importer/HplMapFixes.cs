@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RTXMnesia.Hpl;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -12,6 +13,7 @@ namespace RTXMnesia.Importer
     static class HplMapFixes
     {
         const string ControlRoom = "maps/main/ch02/17_control_room.map";
+        const string Cistern = "maps/main/ch02/18_cistern.map";
         const string Transept = "maps/main/ch02/23_torture_transept.map";
         const string Choir = "maps/main/ch02/24_torture_choir_east.map";
 
@@ -31,6 +33,107 @@ namespace RTXMnesia.Importer
             if (id is not (1372 or 1379) || !IsMap(map, Choir)) return Vector2.zero;
             log.Info($"Map fix: aligned U phase of {name} (ID {id}) below the bridge");
             return new Vector2(0.5f, 0f);
+        }
+
+        public static void AlignCisternWalls(string map, Transform statics, Func<Material, Material> addMaterial,
+            Func<Mesh, Mesh> addMesh, ImportLog log)
+        {
+            if (!IsMap(map, Cistern)) return;
+            const string wall = "wall_default_extension_";
+            const string transition = "wall_castlebase_transition_";
+            var walls = statics.Cast<Transform>().Where(t => t.name.StartsWith(wall, StringComparison.Ordinal) ||
+                    t.name.StartsWith(transition, StringComparison.Ordinal))
+                .Select(t => (root: t, face: t.GetComponentsInChildren<MeshRenderer>().FirstOrDefault(r =>
+                        r.sharedMaterial && r.sharedMaterial.name == "castlebase_wall_extension"),
+                    half: t.name.Contains("_short_", StringComparison.Ordinal) ? 1f : 2f,
+                    broken: t.name.StartsWith(transition + "broken_", StringComparison.Ordinal)))
+                .Where(w => w.face)
+                .ToArray();
+            if (walls.Length == 0) return;
+            var source = walls[0].face.sharedMaterial;
+            var material = new Material(source) { name = source.name };
+            material.SetOverrideTag(HplTextureSet.NoPixelDisplacementTag, "1");
+            material.SetFloat("_DisplacementMode", 0f);
+            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material);
+            material = addMaterial(material);
+            var meshes = new Dictionary<(Mesh, float), Mesh>();
+
+            int seams = 0;
+            // The profile is symmetric and the atlas is not tileable. Alternate the visible profile on straight
+            // runs so matching ends share the same texels. The separate collision shapes stay in place.
+            foreach (var line in walls.GroupBy(w => (right: Vector3Int.RoundToInt(w.root.right),
+                plane: Mathf.RoundToInt(Vector3.Dot(w.root.position, Vector3Int.RoundToInt(w.root.forward)) * 1000),
+                height: Mathf.RoundToInt(w.root.position.y * 1000))))
+            {
+                var panels = line.OrderBy(w => Vector3.Dot(w.root.position, line.Key.right)).ToArray();
+                for (int first = 0, last; first < panels.Length; first = last + 1)
+                {
+                    last = first;
+                    while (last + 1 < panels.Length && Mathf.Abs(Vector3.Dot(panels[last + 1].root.position -
+                        panels[last].root.position, line.Key.right) - panels[last].half - panels[last + 1].half) < .001f)
+                        last++;
+                    if (first == last) continue;
+
+                    // Keep the broken profile in its original orientation. Otherwise the short model's shared
+                    // atlas edge (+X) must face inward if it closes the run.
+                    int broken = Array.FindIndex(panels, first, last - first + 1, p => p.broken);
+                    bool mirror = broken >= first ? (broken - first) % 2 != 0 :
+                        panels[last].half == 1f && (last - first) % 2 == 0;
+                    for (int i = first; i <= last; i++, mirror = !mirror)
+                    {
+                        var panel = panels[i];
+                        var filter = panel.face.GetComponent<MeshFilter>();
+                        var mesh = filter.sharedMesh;
+                        float scale = mirror && !panel.broken ? -1f : 1f;
+                        if (panel.half == 1f && i > first && i < last)
+                        {
+                            // The short insert between two full walls needs both atlas ends.
+                            mesh = panels[i + 1].face.GetComponent<MeshFilter>().sharedMesh;
+                            scale *= .5f;
+                        }
+                        if (scale != 1f)
+                        {
+                            var key = (mesh, scale);
+                            if (!meshes.TryGetValue(key, out var variant))
+                                meshes[key] = variant = addMesh(ScaleWallMesh(mesh, scale));
+                            mesh = variant;
+                        }
+                        filter.sharedMesh = mesh;
+                        panel.face.sharedMaterial = material;
+                    }
+                    seams += last - first;
+                }
+            }
+            log.Info($"Map fix: aligned {seams} wall extension joins in the Cistern");
+        }
+
+        static Mesh ScaleWallMesh(Mesh source, float scale)
+        {
+            var mesh = UnityEngine.Object.Instantiate(source);
+            mesh.name = source.name + (scale < 0f ? " (mirrored)" : "") + (Mathf.Abs(scale) < 1f ? " (short)" : "");
+            var positions = mesh.vertices;
+            var normals = mesh.normals;
+            for (int i = 0; i < positions.Length; i++)
+            {
+                positions[i].x *= scale;
+                normals[i].x /= scale;
+                normals[i].Normalize();
+            }
+            mesh.vertices = positions;
+            mesh.normals = normals;
+            if (scale < 0f)
+            {
+                for (int slot = 0; slot < mesh.subMeshCount; slot++)
+                {
+                    var triangles = mesh.GetTriangles(slot);
+                    for (int i = 0; i < triangles.Length; i += 3)
+                        (triangles[i], triangles[i + 1]) = (triangles[i + 1], triangles[i]);
+                    mesh.SetTriangles(triangles, slot, false);
+                }
+            }
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         readonly struct Trim

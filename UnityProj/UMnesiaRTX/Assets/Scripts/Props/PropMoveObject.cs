@@ -17,7 +17,7 @@ namespace RTXMnesia.Props
         bool _angular;
         float _openAmount, _openAcc, _openSpeed, _closeAcc, _closeSpeed;
         int _moveAxis;
-        bool _autoMove, _autoMoveReachedGoal, _useAngularLocalOffset;
+        bool _autoMove, _useAngularLocalOffset;
         float _autoMoveStateGoal, _autoMoveAcc, _autoMoveSpeed, _autoMoveSlowdownDist;
         string _angularOffsetArea = "";
         Vector3 _angularOffsetPos;
@@ -186,9 +186,9 @@ namespace RTXMnesia.Props
 
         void UpdateAutoMove()
         {
-            if (!_autoMove || IsMoving || _autoMoveReachedGoal) return;
+            // Derive arrival from the actual pose. Older saves can have a stale arrival flag while open.
+            if (!_autoMove || IsMoving || Mathf.Abs(GetMoveState() - _autoMoveStateGoal) < 0.001f) return;
             MoveToState(_autoMoveStateGoal, _autoMoveAcc, _autoMoveSpeed, _autoMoveSlowdownDist, true);
-            _autoMoveReachedGoal = true;
         }
     }
 

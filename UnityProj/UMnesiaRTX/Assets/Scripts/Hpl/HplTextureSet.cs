@@ -10,6 +10,7 @@ namespace RTXMnesia.Hpl
     public sealed class HplTextureSet : ScriptableObject
     {
         public const string ResourceName = "HplEnhancedTextures";
+        public const string NoPixelDisplacementTag = "HplNoPixelDisplacement";
 
         // These surfaces have discontinuous UVs across edges. Pixel displacement can
         // shift the texture differently on each side and expose the join at grazing angles.
@@ -233,7 +234,8 @@ namespace RTXMnesia.Hpl
                     "_DisplacementMode", "_HeightPoMAmplitude", "_HeightAmplitude", "_HeightCenter", "_PPDMinSamples", "_PPDMaxSamples",
                     "_DetailNormalScale", "_DetailAlbedoScale", "_DetailSmoothnessScale", "_LinkDetailsWithBase", "_UVDetail" })
                     copy.SetFloat(property, enhanced.GetFloat(property));
-                if (DisableAtlasPom(entry)) copy.SetFloat("_DisplacementMode", 0f);
+                if (DisableAtlasPom(entry) || original.GetTag(HplTextureSet.NoPixelDisplacementTag, false) == "1")
+                    copy.SetFloat("_DisplacementMode", 0f);
                 copy.SetVector("_UVDetailsMappingMask", enhanced.GetVector("_UVDetailsMappingMask"));
                 UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(copy);
                 s_forward[original] = copy;

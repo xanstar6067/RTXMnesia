@@ -195,6 +195,7 @@ namespace RTXMnesia.Importer
                 particles = Group("ParticleSystems"), sounds = Group("Sounds"), areas = Group("Areas"), fogAreas = Group("FogAreas");
 
             ForEach(contents.Child("StaticObjects"), "StaticObject", e => PlaceStatic(e, statics));
+            HplMapFixes.AlignCisternWalls(_mapRelative, statics, AddGenerated, AddGenerated, _log);
             ForEach(contents.Child("Primitives"), "Plane", e => BuildPlane(e, primitives));
             ForEach(contents.Child("Decals"), "Decal", e => BuildDecal(e, decals));
             foreach (var e in contents.Child("Entities").Children())

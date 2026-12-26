@@ -25,13 +25,14 @@ namespace RTXMnesia.World
             public Renderer renderer;
             public Vector3 localNormal, localPoint;
             public float maxDistance;
-            public bool enhancedOnly;
+            public bool enhancedOnly, cistern;
         }
 
         static readonly HashSet<Camera> s_reflectionCameras = new();
         static readonly int ActiveId = Shader.PropertyToID("_HplReflectionActive");
         static readonly int TexId = Shader.PropertyToID("_HplReflectionTex");
         static readonly int FlipId = Shader.PropertyToID("_HplReflectionFlipY");
+        static readonly int CisternWaterId = Shader.PropertyToID("_HplCisternWater");
         static readonly Plane[] s_frustum = new Plane[6];
 
         readonly List<Surface> _surfaces = new();
@@ -79,6 +80,7 @@ namespace RTXMnesia.World
                     localPoint = point,
                     maxDistance = water.GetVector("_ReflectionFade").w,
                     enhancedOnly = enhancedOnly,
+                    cistern = water.name == "water_cistern_lab",
                 });
             }
             if (surfaces.Count == 0) return null;
@@ -210,6 +212,7 @@ namespace RTXMnesia.World
                 bool active = s == _active && _texture != null;
                 // Keep the imported cube map for classic 08, even after switching back at runtime.
                 if (s.enhancedOnly) _block.SetFloat("_ReflectionMode", Hpl.HplGraphics.EnhancedWater ? 2f : 1f);
+                if (s.cistern) _block.SetFloat(CisternWaterId, 1f);
                 _block.SetFloat(ActiveId, active ? 1f : 0f);
                 _block.SetTexture(TexId, active ? _texture : Texture2D.blackTexture);
                 _block.SetFloat(FlipId, SystemInfo.graphicsUVStartsAtTop ? 1f : 0f);
