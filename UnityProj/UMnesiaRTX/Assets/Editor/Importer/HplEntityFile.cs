@@ -50,10 +50,11 @@ namespace RTXMnesia.Importer
 
         public string Path;
         public string MeshFile;
-        public bool HasBones;
+        public bool HasAnimations;
         public string EntityType = "", EntitySubType = "";
         public List<HplVariable> Variables = new();
         public readonly List<SubMesh> SubMeshes = new();
+        public readonly Dictionary<int, string> Bones = new();
         public readonly List<Shape> Shapes = new();
         public readonly List<Body> Bodies = new();
         public readonly List<Joint> Joints = new();
@@ -97,7 +98,10 @@ namespace RTXMnesia.Importer
                 }
             }
 
-            ent.HasBones = model.Child("Bones")?.HasChildNodes == true;
+            foreach (var bone in model.Child("Bones").Children())
+                if (bone.Name == "Bone") ent.Bones[bone.Int("ID", -1)] = bone.Str("Name");
+            foreach (var animation in model.Child("Animations").Children())
+                if (animation.Name == "Animation") ent.HasAnimations = true;
 
             foreach (var e in model.Child("Entities").Children())
                 ent.WorldEntities.Add(e);

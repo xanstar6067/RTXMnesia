@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -113,6 +114,59 @@ namespace RTXMnesia.EditorDev
             }
             Debug.Log("PASS prison wall materials");
             Hpl.HplEnhancedTextures.Shutdown();
+        }
+
+        public static void CorpseBatch()
+        {
+            AudioListener.volume = 0f;
+            var simulationMode = Physics.simulationMode;
+            Physics.simulationMode = SimulationMode.Script;
+            try
+            {
+                var (map, _) = CritterTests.Open(null);
+                var corpse = (HplProp)map.GetEntityByName("corpse_male_1");
+                var pose = corpse.GameObject.GetComponentInChildren<HplRagdollPose>();
+                if (pose == null || pose.bindings.Select(b => b.body).Distinct().Count() != 17)
+                    throw new System.InvalidOperationException("The imported skeleton must follow all 17 bodies");
+
+                var skin = pose.GetComponentInChildren<SkinnedMeshRenderer>();
+                var baked = new Mesh();
+                try
+                {
+                    skin.BakeMesh(baked);
+                    var restVertices = baked.vertices;
+                    string[] args = System.Environment.GetCommandLineArgs();
+                    int saveArgument = System.Array.IndexOf(args, "-corpseSave");
+                    if (saveArgument >= 0)
+                    {
+                        var save = Save.HplSaveHandler.ReadFile(args[saveArgument + 1]);
+                        Save.HplSaveGame.Load(map, save);
+                    }
+                    else
+                    {
+                        for (int step = 0; step < 180; step++) map.Step(Time.fixedDeltaTime);
+                    }
+
+                    pose.SyncPose();
+                    skin.BakeMesh(baked);
+                    float displacement = baked.vertices.Zip(restVertices, (a, b) => (a - b).magnitude).Max();
+                    if (displacement < 0.3f)
+                        throw new System.InvalidOperationException($"Corpse mesh stayed in its bind pose: {displacement:0.000} m");
+                    Debug.Log($"PASS corpse: all 17 bodies drive the skinned mesh, vertex displacement {displacement:0.00} m");
+
+                    var impacts = new HashSet<int>();
+                    for (int step = 0; step < 600; step++)
+                    {
+                        map.Step(Time.fixedDeltaTime);
+                        foreach (var sound in map.sound.SoundEntities)
+                            if (sound.Name == "Impact" && Vector3.Distance(sound.WorldPosition, corpse.MainBody.Position) < 2f)
+                                impacts.Add(sound.CreationId);
+                    }
+                    Debug.Log($"Corpse: {impacts.Count} nearby impact sounds over ten seconds");
+                }
+                finally { Object.DestroyImmediate(baked); }
+            }
+            finally { Physics.simulationMode = simulationMode; }
         }
 
         public static void AcidBatch()

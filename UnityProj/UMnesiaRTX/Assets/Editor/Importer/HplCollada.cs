@@ -63,6 +63,28 @@ namespace RTXMnesia.Importer
 
         const string Ns = "http://www.collada.org/2005/11/COLLADASchema";
 
+        /// <summary>Maps the node IDs used by HPL2 to the paths of names used by Unity's Collada importer.</summary>
+        internal static Dictionary<string, string> ReadNodePaths(string dae)
+        {
+            var doc = new XmlDocument();
+            doc.Load(dae);
+            var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+            var scene = doc.GetElementsByTagName("visual_scene").OfType<XmlElement>().FirstOrDefault();
+            if (scene == null) return paths;
+
+            void Walk(XmlElement node, string parentPath)
+            {
+                string id = node.GetAttribute("id");
+                string name = node.GetAttribute("name");
+                if (name == "") name = id;
+                string path = parentPath == "" ? name : parentPath + "/" + name;
+                if (id != "") paths.TryAdd(id, path);
+                foreach (var child in Children(node, "node")) Walk(child, path);
+            }
+            foreach (var node in Children(scene, "node")) Walk(node, "");
+            return paths;
+        }
+
         public static HplCollada Load(string path)
         {
             var doc = new XmlDocument();

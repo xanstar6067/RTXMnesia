@@ -120,24 +120,11 @@ namespace RTXMnesia.Importer
         {
             enemy.nodeIds.Clear();
             enemy.nodePaths.Clear();
-            var doc = new XmlDocument();
-            doc.Load(dae);
-            var scene = doc.GetElementsByTagName("visual_scene").OfType<XmlElement>().FirstOrDefault();
-            if (scene == null) return;
-            void Walk(XmlElement node, string parentPath)
+            foreach (var (id, path) in HplCollada.ReadNodePaths(dae))
             {
-                string name = node.GetAttribute("name");
-                if (name == "") name = node.GetAttribute("id");
-                string path = parentPath == "" ? name : parentPath + "/" + name;
-                string id = node.GetAttribute("id");
-                if (id != "" && !enemy.nodeIds.Contains(id))
-                {
-                    enemy.nodeIds.Add(id);
-                    enemy.nodePaths.Add(path);
-                }
-                foreach (XmlElement child in node.ChildNodes.OfType<XmlElement>().Where(c => c.Name == "node")) Walk(child, path);
+                enemy.nodeIds.Add(id);
+                enemy.nodePaths.Add(path);
             }
-            foreach (XmlElement top in scene.ChildNodes.OfType<XmlElement>().Where(c => c.Name == "node")) Walk(top, "");
         }
 
         /// <param name="missingIsWarning">Other entities: a missing animation file only warns (the critter spider's are

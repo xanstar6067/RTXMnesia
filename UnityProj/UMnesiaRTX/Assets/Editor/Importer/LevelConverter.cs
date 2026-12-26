@@ -676,7 +676,7 @@ namespace RTXMnesia.Importer
             // Sub meshes, then world entities, form the list of children the bodies pick from by unique ID; what no
             // body takes goes to the first body.
             var attachables = new List<(int id, Transform transform)>();
-            BuildEntityModel(ent, go.transform, scale, attachables);
+            var skinnedModel = BuildEntityModel(ent, go.transform, scale, attachables);
             foreach (var child in ent.WorldEntities)
             {
                 try
@@ -687,7 +687,9 @@ namespace RTXMnesia.Importer
                 catch (Exception ex) { _log.Error($"{entity.file} {child.Name} '{child.Str("Name")}': {ex.Message}"); }
             }
             var bodies = BuildEntityBodies(ent, go.transform, scale);
-            AttachEntityChildren(ent, bodies, attachables);
+            var boneBodies = AttachEntityChildren(ent, bodies, attachables);
+            if (skinnedModel != null && !ent.HasAnimations && boneBodies.Count > 0)
+                BindRagdoll(skinnedModel, boneBodies, EntityMesh(ent));
             BuildEntityJoints(ent, go.transform, scale, name, bodies);
             return go;
         }
@@ -758,11 +760,11 @@ namespace RTXMnesia.Importer
             }
         }
 
-        void BuildEntityModel(HplEntityFile ent, Transform parent, Vector3 scale, List<(int id, Transform transform)> attachables)
+        Transform BuildEntityModel(HplEntityFile ent, Transform parent, Vector3 scale, List<(int id, Transform transform)> attachables)
         {
             string dae = EntityMesh(ent);
             var prefab = Model(dae);
-            if (prefab == null) return;
+            if (prefab == null) return null;
 
             var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
             PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -772,10 +774,10 @@ namespace RTXMnesia.Importer
             if (!IsBuiltModel(prefab))
             {
                 // Skinned meshes are placed whole with the entity scale; .ent sub mesh transforms are not used.
-                // The whole mesh goes to the first body (ragdoll bones come with enemies).
+                // Attach the model as a unit and keep its skeleton hierarchy for skinning.
                 SetLocalMatrix(model.transform, Matrix4x4.Scale(scale) * ModelCorrection(dae) * LocalMatrix(model.transform));
                 attachables.Add((int.MinValue, model.transform));
-                return;
+                return model.transform;
             }
 
             // EntityLoader_Object.cpp: each sub mesh listed in the .ent gets the matrix T(pos·s)·R(rot)·S(scale·s)
@@ -814,6 +816,7 @@ namespace RTXMnesia.Importer
                 if (material != null && renderer != null)
                     renderer.sharedMaterials = Enumerable.Repeat(material, renderer.sharedMaterials.Length).ToArray();
             }
+            return null;
         }
 
         /// <summary>
@@ -873,10 +876,11 @@ namespace RTXMnesia.Importer
         /// EntityLoader_Object.cpp LoadAndAttachChildren: each body takes the children its &lt;Children&gt; lists (first
         /// match by unique ID); everything left is attached to the first body. World poses stay.
         /// </summary>
-        void AttachEntityChildren(HplEntityFile ent, List<(HplEntityFile.Body data, AmnesiaBody body)> bodies,
-                                  List<(int id, Transform transform)> attachables)
+        Dictionary<string, Transform> AttachEntityChildren(HplEntityFile ent, List<(HplEntityFile.Body data, AmnesiaBody body)> bodies,
+                                                            List<(int id, Transform transform)> attachables)
         {
-            if (bodies.Count == 0) return;
+            var boneBodies = new Dictionary<string, Transform>(StringComparer.Ordinal);
+            if (bodies.Count == 0) return boneBodies;
             var left = new List<(int id, Transform transform)>(attachables);
             foreach (var (data, body) in bodies)
             {
@@ -885,7 +889,8 @@ namespace RTXMnesia.Importer
                     int index = left.FindIndex(a => a.id == id);
                     if (index < 0)
                     {
-                        _log.Warn($"{AmnesiaPaths.ToSourceRelative(ent.Path)}: could not find child with unique ID {id} to attach to body '{data.Name}'");
+                        if (ent.Bones.TryGetValue(id, out string boneName)) boneBodies.TryAdd(boneName, body.transform);
+                        else _log.Warn($"{AmnesiaPaths.ToSourceRelative(ent.Path)}: could not find child with unique ID {id} to attach to body '{data.Name}'");
                         continue;
                     }
                     left[index].transform.SetParent(body.transform, true);
@@ -893,6 +898,33 @@ namespace RTXMnesia.Importer
                 }
             }
             foreach (var (_, t) in left) t.SetParent(bodies[0].body.transform, true);
+            return boneBodies;
+        }
+
+        static void BindRagdoll(Transform model, Dictionary<string, Transform> boneBodies, string dae)
+        {
+            var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (skins.Length == 0) return;
+            var nodes = model.GetComponentsInChildren<Transform>(true);
+            var paths = HplCollada.ReadNodePaths(dae);
+            var bodiesByNode = new Dictionary<Transform, Transform>();
+            // HPL2's skeleton includes all Collada scene nodes, even mesh nodes outside the skin's joint list.
+            foreach (var (id, body) in boneBodies)
+            {
+                var node = paths.TryGetValue(id, out string path) ? model.Find(path) : null;
+                // Unity can collapse source nodes into the model root or drop intermediate transforms.
+                if (node == null) node = nodes.FirstOrDefault(candidate => candidate != model && candidate.name == id);
+                if (node == null && model.name == id) node = model;
+                if (node != null) bodiesByNode.TryAdd(node, body);
+            }
+
+            // Apply world poses in hierarchy order so a parent cannot move an already posed child.
+            var bindings = new List<HplRagdollPose.Binding>();
+            foreach (var node in nodes)
+                if (bodiesByNode.TryGetValue(node, out var body)) bindings.Add(new HplRagdollPose.Binding(node, body));
+            if (bindings.Count == 0) return;
+            model.gameObject.AddComponent<HplRagdollPose>().bindings = bindings.ToArray();
+            foreach (var skin in skins) skin.updateWhenOffscreen = true;
         }
 
         /// <summary>EntityLoader_Object.cpp CreateJoint + SetJointProperties, as <see cref="AmnesiaJoint"/> data.</summary>
