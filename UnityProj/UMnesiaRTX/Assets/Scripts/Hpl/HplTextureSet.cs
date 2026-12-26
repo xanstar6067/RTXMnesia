@@ -11,12 +11,13 @@ namespace RTXMnesia.Hpl
     {
         public const string ResourceName = "HplEnhancedTextures";
 
-        // The treads and risers share atlas materials with discontinuous UVs across their edges.
-        // Pixel displacement can pull another part of the atlas onto an edge at grazing angles.
+        // These surfaces have discontinuous UVs across edges. Pixel displacement can
+        // shift the texture differently on each side and expose the join at grazing angles.
         public static bool DisablePixelDisplacement(string materialPath) => materialPath.ToLowerInvariant() is
             "static_objects/dungeonbase/dungeonbase" or
             "static_objects/dungeonbase/wall/dungeonbase" or
             "static_objects/dungeonbase/special/destroyed_elevator_portal" or
+            "static_objects/castlebase/special/cisternentr_wall_tile" or
             "static_objects/castlebase/wall/door_frame_elevator" or
             "static_objects/castlebase/stairs/castlebase_stairs" or
             "static_objects/castlebase/stairs/castlebase_stairs_worn";
