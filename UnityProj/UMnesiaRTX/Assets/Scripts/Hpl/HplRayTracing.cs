@@ -316,17 +316,29 @@ namespace RTXMnesia.Hpl
         /// materials too; the dirt decals covered the floors). They are transparent or decals, so the raster RT
         /// effects never needed them either. So are flat transparent meshes laid on a surface (the blood trails
         /// trail_amnesia_floor, a centimetre above the floor): the rays took the whole quad as solid, and its traced
-        /// shadow and occlusion drew a black square on the floor under the blood.
+        /// shadow and occlusion drew a black square on the floor under the blood. Additive unlit meshes
+        /// (e.g. the light beams at the cistern entrance) must not occlude either traced rays or shadow maps.
         /// </summary>
         public static void Exclude(Renderer renderer)
         {
-            if (renderer == null || renderer.rayTracingMode == UnityEngine.Experimental.Rendering.RayTracingMode.Off) return;
+            if (renderer == null) return;
+            var materials = renderer.sharedMaterials;
+            // HDRP SurfaceType.Transparent and BlendingMode.Additive both have serialized value 1.
+            if (materials.Length > 0 && Array.TrueForAll(materials, material => material != null &&
+                material.shader != null && material.shader.name == "HDRP/Unlit" &&
+                material.GetFloat("_SurfaceType") == 1f && material.GetFloat("_BlendMode") == 1f))
+            {
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                return;
+            }
+            if (renderer.rayTracingMode == UnityEngine.Experimental.Rendering.RayTracingMode.Off) return;
             // In the mesh's own axes: a trail tilted by 2° and scaled ×2 is 7 cm thick in world axes. A statically
             // batched renderer no longer has its own mesh: the scene processor (RayTracingExclusionProcessor) decided before.
             var size = Vector3.Scale(renderer.localBounds.size, renderer.transform.lossyScale);
             bool flat = !renderer.isPartOfStaticBatch &&
                         Mathf.Min(Mathf.Abs(size.x), Mathf.Min(Mathf.Abs(size.y), Mathf.Abs(size.z))) < FlatTransparentThickness;
-            foreach (var material in renderer.sharedMaterials)
+            foreach (var material in materials)
                 if (material != null && material.shader != null &&
                     (material.shader.name.StartsWith("RTXMnesia/", StringComparison.Ordinal) || material.FindPass("DBufferMesh") >= 0 ||
                      flat && material.HasProperty("_SurfaceType") && material.GetFloat("_SurfaceType") == 1f))
