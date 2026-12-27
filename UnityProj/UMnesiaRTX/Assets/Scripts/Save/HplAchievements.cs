@@ -8,6 +8,8 @@ namespace RTXMnesia.Save
     /// <summary>Achievement progress belongs to the profile and survives loading an earlier save.</summary>
     public static class HplAchievements
     {
+        public static event Action<string> Earned;
+
         const string FileName = "achievements.json";
         const string Insanity = "Insanity";
         static readonly string[] Required =
@@ -44,9 +46,10 @@ namespace RTXMnesia.Save
             if (Array.IndexOf(Required, id) < 0) return;
             var progress = Read();
             if (progress == null) return;
-            bool changed = Add(progress, id);
-            if (hardModeEnding) changed |= Add(progress, "Masochist");
-            if (changed) Save(progress);
+            int previousCount = progress.unlocked.Count;
+            Add(progress, id);
+            if (hardModeEnding) Add(progress, "Masochist");
+            if (previousCount != progress.unlocked.Count) Save(progress, previousCount);
         }
 
         public static void CheckNotes(bool justine, int count)
@@ -55,22 +58,22 @@ namespace RTXMnesia.Save
             if (count != (justine ? 9 : 21)) return;
             var progress = Read();
             if (progress == null || (justine ? progress.justineNotes : progress.mainNotes)) return;
+            int previousCount = progress.unlocked.Count;
             if (justine) progress.justineNotes = true;
             else progress.mainNotes = true;
             if (progress.mainNotes && progress.justineNotes) Add(progress, "MasterArchivist");
-            Save(progress);
+            Save(progress, previousCount);
         }
 
-        static bool Add(Progress progress, string id)
+        static void Add(Progress progress, string id)
         {
-            if (progress.unlocked.Contains(id)) return false;
+            if (progress.unlocked.Contains(id)) return;
             progress.unlocked.Add(id);
             if (!progress.unlocked.Contains(Insanity) && Array.TrueForAll(Required, progress.unlocked.Contains))
                 progress.unlocked.Add(Insanity);
-            return true;
         }
 
-        static void Save(Progress progress)
+        static void Save(Progress progress, int previousCount)
         {
             string path = HplProfiles.File(FileName);
             if (path == null) return;
@@ -84,7 +87,9 @@ namespace RTXMnesia.Save
             catch (Exception e)
             {
                 Debug.LogWarning($"[RTXMnesia] Could not update achievements: {e.Message}");
+                return;
             }
+            for (int i = previousCount; i < progress.unlocked.Count; i++) Earned?.Invoke(progress.unlocked[i]);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RTXMnesia.Save;
@@ -115,12 +116,24 @@ namespace RTXMnesia.EditorDev
                       "Select did not choose the profile");
                 Check(ui.Menu.ControlAt(0) == MenuControl.NewGame, "The title list did not come back after choosing");
                 Check(RTXMnesia.Save.HplSaveHandler.Folder(map.Campaign) == Path.Combine(profiles, "Второй", "Saves", "main"), "Saves are not in the profile");
-                HplAchievements.Unlock("Survivor", hardModeEnding: true);
-                HplAchievements.Unlock("Survivor");
-                HplAchievements.CheckNotes(false, 21);
-                Check(HplAchievements.Unlocked().SetEquals(new[] { "Survivor", "Masochist" }), "Ending or duplicate achievement handling failed");
-                HplAchievements.CheckNotes(true, 9);
-                Check(HplAchievements.Unlocked().Contains("MasterArchivist"), "Notes from both campaigns did not unlock Master Archivist");
+                var announced = new List<string>();
+                void OnEarned(string id)
+                {
+                    Check(HplAchievements.Unlocked().Contains(id), "Achievement was announced before saving");
+                    announced.Add(id);
+                }
+                HplAchievements.Earned += OnEarned;
+                try
+                {
+                    HplAchievements.Unlock("Survivor", hardModeEnding: true);
+                    HplAchievements.Unlock("Survivor");
+                    HplAchievements.CheckNotes(false, 21);
+                    Check(HplAchievements.Unlocked().SetEquals(new[] { "Survivor", "Masochist" }), "Ending or duplicate achievement handling failed");
+                    HplAchievements.CheckNotes(true, 9);
+                    Check(HplAchievements.Unlocked().Contains("MasterArchivist"), "Notes from both campaigns did not unlock Master Archivist");
+                    Check(announced.SequenceEqual(new[] { "Survivor", "Masochist", "MasterArchivist" }), "Achievement notifications were duplicated or out of order");
+                }
+                finally { HplAchievements.Earned -= OnEarned; }
                 Check(ui.Choose(MenuControl.Achievements), "Could not open achievements");
                 if (Resources.Load<TextAsset>("HplAchievements/Catalog") != null)
                 {
