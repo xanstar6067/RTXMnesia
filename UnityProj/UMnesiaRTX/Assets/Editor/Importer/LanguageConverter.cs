@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Xml;
 using RTXMnesia.Hpl;
+using RTXMnesia.Ui;
 using UnityEditor;
 using UnityEngine;
 
@@ -13,14 +14,14 @@ namespace RTXMnesia.Importer
     /// Game texts → <see cref="HplLanguage"/> asset in Assets/AmnesiaImported/Lang/&lt;language&gt;.asset, updated in place.
     /// Files in HPL2's order (cLuxBase::LoadLanguage), the first entry of a name wins: config/lang_main/&lt;lang&gt;.lang,
     /// config/base_&lt;lang&gt;.lang, then the English ones for anything missing. Text decoding as cLanguageFile::AddFromFile:
-    /// [br] → line break, [uNNNN] → character, two-byte UTF-8 sequences.
+    /// [br] → line break and [uNNNN] → character, after UTF-8 decoding.
     /// The .ogg files of the language folder (from its RESOURCES element, e.g. lang/rus) are listed with durations.
     /// </summary>
     public static class LanguageConverter
     {
         public const string LangRoot = AmnesiaPaths.ImportedAssetsRoot + "/Lang";
         /// <summary>The user's choice: Russian, English as the fallback.</summary>
-        public const string DefaultLanguage = "russian";
+        public const string DefaultLanguage = HplLanguage.Default;
         const string FallbackLanguage = "english";
 
         /// <summary>
@@ -41,15 +42,75 @@ namespace RTXMnesia.Importer
 
         public static string AssetPathFor(string language) => LangRoot + "/" + language + ".asset";
 
-        /// <summary>Regenerates the Russian language assets of both campaigns (-executeMethod).</summary>
+        const string ResourceRoot = AmnesiaPaths.ImportedAssetsRoot + "/Resources/";
+
+        public static string UiAssetPath(string defaultPath, HplLanguage language) =>
+            ResourceRoot + language.UiResourceName(Path.GetFileNameWithoutExtension(defaultPath)) + ".asset";
+
+        public static void EnsurePacks()
+        {
+            if (!File.Exists(AmnesiaPaths.ToAbsolute(ResourceRoot + HplLanguage.PackMarker + ".txt"))) ConvertBatch();
+        }
+
+        /// <summary>Regenerates the language packs of both campaigns without rebuilding scenes.</summary>
         [MenuItem("Tools/RTXMnesia/Import/Game texts (language)")]
         public static void ConvertBatch()
         {
             var log = new ImportLog();
-            Convert(DefaultLanguage, log);
-            Convert(DefaultLanguage, log, HplCampaign.Justine);
+            var index = new ResourceIndex(AmnesiaPaths.SourceRoot);
+            foreach (var campaign in new[] { HplCampaign.Main, HplCampaign.Justine })
+            {
+                var menu = ConfigConverter.Convert(campaign.MenuConfig, log, campaign);
+                var game = ConfigConverter.Convert(campaign.GameConfig, log, campaign);
+                var russian = Convert(DefaultLanguage, log, campaign);
+                var english = Convert(FallbackLanguage, log, campaign);
+                var chinese = Convert("chinese", log, campaign);
+                var englishSound = campaign.IsJustine
+                    ? SoundConverter.Convert(log, russian)
+                    : SoundConverter.Convert(log, english);
+
+                foreach (var variant in new[] { russian, english, chinese })
+                {
+                    if (variant == russian) variant.soundBank = campaign.IsJustine ? englishSound : SoundConverter.Convert(log, russian);
+                    else variant.soundBank = englishSound;
+                    (variant.defaultFont, variant.hintsFont, variant.focusFont) = HudFonts(variant, menu, game, index, log);
+                    MenuConverter.Convert(index, variant, menu, log);
+                    InventoryConverter.Convert(index, variant, log);
+                    JournalConverter.Convert(index, variant, log);
+                    LoadScreenConverter.Convert(index, variant, menu, log);
+                    EditorUtility.SetDirty(variant);
+                }
+
+                foreach (string id in HplLanguage.Supported)
+                {
+                    if (id == DefaultLanguage || id == FallbackLanguage || id == "chinese") continue;
+                    var language = Convert(id, log, campaign);
+                    language.defaultFont = english.defaultFont;
+                    language.hintsFont = english.hintsFont;
+                    language.focusFont = english.focusFont;
+                    language.soundBank = englishSound;
+                    EditorUtility.SetDirty(language);
+                }
+            }
+            AssetDatabase.SaveAssets();
             log.Save("Game texts");
             if (log.Errors > 0) throw new InvalidOperationException("Language import failed; see AmnesiaImport.log");
+
+            string marker = ResourceRoot + HplLanguage.PackMarker + ".txt";
+            File.WriteAllLines(AmnesiaPaths.ToAbsolute(marker), HplLanguage.Supported);
+            AssetDatabase.ImportAsset(marker, ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        public static (HplFont defaultFont, HplFont hintsFont, HplFont focusFont) HudFonts(
+            HplLanguage language, HplConfig menu, HplConfig game, ResourceIndex index, ImportLog log)
+        {
+            var defaultFont = FontConverter.Convert("game_default.fnt", language, index, log);
+            string hints = menu?.GetString("Hints", "DefaultFont") ?? "";
+            var hintsFont = FontConverter.Convert(string.IsNullOrEmpty(hints) ? "game_hints.fnt" : hints, language, index, log);
+            string focus = game?.GetString("Player_General", "FocusTextFont") ?? "";
+            var focusFont = string.IsNullOrEmpty(focus) || focus == "game_default.fnt" ? defaultFont
+                : FontConverter.Convert(focus, language, index, log);
+            return (defaultFont, hintsFont, focusFont);
         }
 
         public static HplLanguage Convert(string language, ImportLog log, HplCampaign campaign = null)
@@ -66,7 +127,8 @@ namespace RTXMnesia.Importer
                 files.Add($"config/base_{FallbackLanguage}.lang");
             }
 
-            string assetPath = campaign.AssetPath(AssetPathFor(language));
+            string assetPath = language == DefaultLanguage ? campaign.AssetPath(AssetPathFor(language))
+                : ResourceRoot + HplLanguage.ResourceName(campaign, language) + ".asset";
             var asset = AssetDatabase.LoadAssetAtPath<HplLanguage>(assetPath);
             bool created = asset == null;
             if (created) asset = ScriptableObject.CreateInstance<HplLanguage>();
@@ -84,17 +146,13 @@ namespace RTXMnesia.Importer
                 string file = Path.Combine(AmnesiaPaths.SourceRoot, files[f]);
                 if (!File.Exists(file))
                 {
-                    if (f < 2) log.Warn($"Language file not found: {files[f]}");
+                    if (f < 2) log.Error($"Language file not found: {files[f]}");
                     continue;
                 }
                 var doc = new XmlDocument();
                 try
                 {
-                    // Raw bytes as Latin-1: the decoder below works on the original byte values like HPL2.
-                    // A UTF-8 byte order mark is skipped (TinyXML does too).
-                    byte[] bytes = File.ReadAllBytes(file);
-                    int start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-                    doc.LoadXml(Encoding.GetEncoding("ISO-8859-1").GetString(bytes, start, bytes.Length - start));
+                    doc.LoadXml(File.ReadAllText(file, Encoding.UTF8));
                 }
                 catch (XmlException e)
                 {
@@ -199,19 +257,13 @@ namespace RTXMnesia.Importer
                         i += count;
                         continue;
                     }
-                    if (cmd.Length > 0 && cmd[0] == 'u')
+                    if (cmd.Length > 1 && cmd[0] == 'u' && char.IsDigit(cmd[1]))
                     {
                         sb.Append((char)HplMath.Atoi(cmd.Substring(1)));
                         i += count;
                         continue;
                     }
                     sb.Append(c);
-                }
-                else if (c >= 128 && i + 1 < s.Length)
-                {
-                    // Two-byte UTF-8 sequence.
-                    sb.Append((char)(((c & 0x1f) << 6) | (s[i + 1] & 0x3f)));
-                    i++;
                 }
                 else
                 {

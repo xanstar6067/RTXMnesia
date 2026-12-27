@@ -291,14 +291,19 @@ namespace RTXMnesia.Ui
 
         void GameTabItems(HplUserSettings settings)
         {
+            if (_map.HasLanguagePacks)
+            {
+                ScrollCombo(MenuControl.Language, settings);
+                Note(T("OptionsMenu", "ReqRestart", "Restart required"));
+            }
             ScrollToggle(T("OptionsMenu", "ShowSubtitles", "Субтитры"), settings.subtitles, MenuControl.Subtitles);
             ScrollToggle(T("OptionsMenu", "ShowHints", "Подсказки"), settings.hints, MenuControl.Hints);
             ScrollToggle(T("OptionsMenu", "ShowCrosshair", "Прицел"), settings.crosshair, MenuControl.Crosshair);
             ScrollToggle(OwnText("Счётчик FPS", "FPS counter"), settings.showFps, MenuControl.ShowFps);
-            ScrollToggle("включить панель отладки", settings.debugPanel, MenuControl.DebugPanel);
-            ScrollToggle("Темнота по видимому свету", settings.visibleDarkness, MenuControl.VisibleDarkness, settings.lightingSet != 1);
-            Note(settings.lightingSet != 1 ? "Темнота по видимому свету: только с «Улучшенным» освещением (вкладка «Графика»)."
-                : "Темнота по видимому свету: рассудок падает там, где на Даниэле не видно света, а не по зонам света оригинала.");
+            ScrollToggle(OwnText("включить панель отладки", "Enable debug panel"), settings.debugPanel, MenuControl.DebugPanel);
+            ScrollToggle(OwnText("Темнота по видимому свету", "Darkness based on visible light"), settings.visibleDarkness, MenuControl.VisibleDarkness, settings.lightingSet != 1);
+            Note(settings.lightingSet != 1 ? OwnText("Темнота по видимому свету: только с «Улучшенным» освещением (вкладка «Графика»).", "Requires Enhanced lighting on the Graphics tab.")
+                : OwnText("Темнота по видимому свету: рассудок падает там, где на Даниэле не видно света, а не по зонам света оригинала.", "Sanity in darkness follows the light visible on Daniel."));
             // menu.cfg Options ShowCommentary shows the developer commentary option.
             if (_map.menuConfig == null || _map.menuConfig.GetString("Options", "ShowCommentary", "false") == "true")
                 ScrollToggle(T("OptionsMenu", "Commentary", "Комментарии"), settings.commentary, MenuControl.Commentary);
@@ -343,11 +348,11 @@ namespace RTXMnesia.Ui
         {
             ScrollButton(HdrText("Тест производительности.", "Performance test."), MenuControl.Benchmark);
             Note(HdrText("Пролёт с выбранными настройками. Удерживайте Esc для отмены.", "Flythrough with selected settings. Hold Esc to cancel."));
-            Section("Освещение");
+            Section(OwnText("Освещение", "Lighting"));
             ScrollCombo(MenuControl.Lighting, settings);
-            Note("«Улучшенное» освещение переставляет источники света карт (пока готовы не все карты). Трассировка лучей включается на вкладке «Трассировка» и работает поверх любого освещения.");
+            Note(OwnText("«Улучшенное» освещение переставляет источники света карт (пока готовы не все карты). Трассировка лучей включается на вкладке «Трассировка» и работает поверх любого освещения.", "Enhanced lighting adjusts light placement on supported maps. Ray tracing works with either lighting set."));
             Note(CompareHint("LightingToggle"));
-            Section("Текстуры");
+            Section(OwnText("Текстуры", "Textures"));
             ScrollCombo(MenuControl.Textures, settings);
             Note(CompareHint("TexturesToggle"));
             ScrollCombo(MenuControl.TextureQuality, settings);
@@ -355,70 +360,70 @@ namespace RTXMnesia.Ui
             ScrollCombo(MenuControl.Anisotropy, settings);
             ScrollCombo(MenuControl.Water, settings);
             Note(HdrText("Улучшенная вода доступна в подвале архива и подземном лабиринте.", "Enhanced water is available in the Archives Cellar and Cellar Maze."));
-            Section("Тени и эффекты");
+            Section(OwnText("Тени и эффекты", "Shadows and effects"));
             ScrollCombo(MenuControl.Shadows, settings);
             bool shadowMaps = settings.lightingSet == 1 && settings.shadows != HplGraphics.ShadowsOff;
-            ScrollToggle("Мягкие тени (PCSS)", settings.softShadows, MenuControl.SoftShadows, !shadowMaps, alignWithCombo: true);
-            ScrollToggle("Контактные тени", settings.contactShadows, MenuControl.ContactShadows, !shadowMaps);
-            ScrollToggle("Тень фонаря", settings.lanternShadow, MenuControl.LanternShadow, !shadowMaps);
-            ScrollToggle("Кэш теней", settings.shadowCache, MenuControl.ShadowCache, !shadowMaps);
-            Note(!shadowMaps ? "Мягкие и контактные тени, тень фонаря, кэш теней: только с «Улучшенным» освещением и включёнными тенями."
-                : "Кэш теней: тень неподвижного источника рисуется один раз и обновляется, когда рядом что-то движется.");
+            ScrollToggle(OwnText("Мягкие тени (PCSS)", "Soft shadows (PCSS)"), settings.softShadows, MenuControl.SoftShadows, !shadowMaps, alignWithCombo: true);
+            ScrollToggle(OwnText("Контактные тени", "Contact shadows"), settings.contactShadows, MenuControl.ContactShadows, !shadowMaps);
+            ScrollToggle(OwnText("Тень фонаря", "Lantern shadows"), settings.lanternShadow, MenuControl.LanternShadow, !shadowMaps);
+            ScrollToggle(OwnText("Кэш теней", "Shadow cache"), settings.shadowCache, MenuControl.ShadowCache, !shadowMaps);
+            Note(!shadowMaps ? OwnText("Мягкие и контактные тени, тень фонаря, кэш теней: только с «Улучшенным» освещением и включёнными тенями.", "These options require Enhanced lighting and enabled shadows.")
+                : OwnText("Кэш теней: тень неподвижного источника рисуется один раз и обновляется, когда рядом что-то движется.", "The shadow cache updates static lights when objects move nearby."));
             bool rtgi = SystemInfo.supportsRayTracing && settings.lighting == 1 && settings.rtGi > 0;
             ScrollCombo(MenuControl.Ssgi, settings, settings.lightingSet != 1 || rtgi);
-            Note(settings.lightingSet != 1 ? "Отражённый свет (SSGI): только с «Улучшенным» освещением."
-                : rtgi ? "Отражённый свет считает RTGI (вкладка «Трассировка»)."
-                : "Отражённый свет по изображению на экране: от источников за краем кадра его нет.");
+            Note(settings.lightingSet != 1 ? OwnText("Отражённый свет (SSGI): только с «Улучшенным» освещением.", "Screen-space global illumination requires Enhanced lighting.")
+                : rtgi ? OwnText("Отражённый свет считает RTGI (вкладка «Трассировка»).", "RTGI is handling indirect lighting.")
+                : OwnText("Отражённый свет по изображению на экране: от источников за краем кадра его нет.", "Screen-space global illumination uses the visible image."));
             // Own text: the game's Russian "Bloom" entry reads "Потускнение" (dimming), the opposite of the effect.
-            ScrollToggle("Свечение (Bloom)", settings.bloom, MenuControl.Bloom);
+            ScrollToggle(OwnText("Свечение (Bloom)", "Bloom"), settings.bloom, MenuControl.Bloom);
             ScrollToggle(T("OptionsMenu", "ImageTrail", "След при движении"), settings.imageTrail, MenuControl.ImageTrail);
             ScrollToggle(T("OptionsMenu", "RadialBlur", "Радиальное размытие"), settings.radialBlur, MenuControl.RadialBlur);
         }
 
         void ImageTabItems(HplUserSettings settings)
         {
-            Section("Сглаживание и масштабирование");
+            Section(OwnText("Сглаживание и масштабирование", "Anti-aliasing and upscaling"));
             ScrollCombo(MenuControl.ImageMethod, settings);
             ScrollCombo(MenuControl.DlssPreset, settings, !HplGraphicsOptions.DlssOn(settings));
             string info;
-            if (!HplDlss.Available) info = "DLSS недоступен: нужна видеокарта NVIDIA RTX и её драйвер.";
-            else if (!HplGraphicsOptions.DlssOn(settings)) info = "DLSS и DLAA выбираются в списке «Метод».";
+            if (!HplDlss.Available) info = OwnText("DLSS недоступен: нужна видеокарта NVIDIA RTX и её драйвер.", "DLSS requires an NVIDIA RTX GPU and driver.");
+            else if (!HplGraphicsOptions.DlssOn(settings)) info = OwnText("DLSS и DLAA выбираются в списке «Метод».", "Select DLSS or DLAA from the Method list.");
             else if (HplDlss.Active && HplDlss.Mode == (HplDlssMode)settings.dlssMode && HplDlss.RenderSize(out var render, out var output))
-                info = "Рендер " + render.x + " x " + render.y + " / Вывод " + output.x + " x " + output.y;
-            else info = "Применится после «OK».";
+                info = OwnText("Рендер ", "Render ") + render.x + " x " + render.y + OwnText(" / Вывод ", " / Output ") + output.x + " x " + output.y;
+            else info = OwnText("Применится после «OK».", "Click OK to apply.");
             Note(info);
-            Section("Генерация кадров");
-            Note(HplDlss.Available ? FrameGenerationNote : "Генерация кадров доступна на видеокартах NVIDIA RTX 40 и 50.");
+            Section(OwnText("Генерация кадров", "Frame generation"));
+            Note(HplDlss.Available ? FrameGenerationNote : OwnText("Генерация кадров доступна на видеокартах NVIDIA RTX 40 и 50.", "Frame generation is available on GeForce RTX 40 and 50 series GPUs."));
         }
 
         void RayTabItems(HplUserSettings settings)
         {
             bool supported = SystemInfo.supportsRayTracing;
             bool on = supported && settings.lighting == 1;
-            Section("Трассировка лучей");
-            ScrollToggle("Трассировка лучей", on, MenuControl.RtEnabled, !supported);
-            Note(!supported ? "Недоступна: нужны DirectX 12 и видеокарта с трассировкой лучей."
-                : on ? "Работает поверх выбранного освещения." : "Выключена. Включите, чтобы открыть настройки ниже.");
-            Section("Тени");
+            Section(OwnText("Трассировка лучей", "Ray tracing"));
+            ScrollToggle(OwnText("Трассировка лучей", "Ray tracing"), on, MenuControl.RtEnabled, !supported);
+            Note(!supported ? OwnText("Недоступна: нужны DirectX 12 и видеокарта с трассировкой лучей.", "Ray tracing requires DirectX 12 and a compatible GPU.")
+                : on ? OwnText("Работает поверх выбранного освещения.", "Works with the current lighting set.") : OwnText("Выключена. Включите, чтобы открыть настройки ниже.", "Enable ray tracing to use the options below."));
+            Section(OwnText("Тени", "Shadows"));
             ScrollCombo(MenuControl.RtShadows, settings, !on);
             ScrollCombo(MenuControl.RtAllShadows, settings, !on || settings.rtShadows == 0);
             ScrollCombo(MenuControl.RtLanternShadows, settings, !on);
-            Section("Освещение и отражения");
+            Section(OwnText("Освещение и отражения", "Lighting and reflections"));
             ScrollCombo(MenuControl.RtAo, settings, !on);
             ScrollCombo(MenuControl.RtReflections, settings, !on);
             ScrollCombo(MenuControl.RtGi, settings, !on);
             bool reflectionsOff = !on || settings.rtReflections == 0;
-            ScrollAdjust("Подавление бликов", settings.rtGlintSuppression + "%", settings.rtGlintSuppression / 100f,
+            ScrollAdjust(OwnText("Подавление бликов", "Firefly suppression"), settings.rtGlintSuppression + "%", settings.rtGlintSuppression / 100f,
                 MenuControl.GlintLess, MenuControl.GlintMore, MenuControl.GlintSlider, reflectionsOff);
-            ScrollToggle("Руки в отражениях", settings.rtReflectHands, MenuControl.RtReflectHands, reflectionsOff);
-            Note("Эта настройка также влияет на фонарь и другие предметы в руках.");
-            Section("Режимы");
+            ScrollToggle(OwnText("Руки в отражениях", "Hands in reflections"), settings.rtReflectHands, MenuControl.RtReflectHands, reflectionsOff);
+            Note(OwnText("Эта настройка также влияет на фонарь и другие предметы в руках.", "Also affects the lantern and other held items."));
+            Section(OwnText("Режимы", "Modes"));
             ScrollCombo(MenuControl.RtPathTracing, settings, !on);
             if (on && settings.rtPathTracing > 0) Note(PathTracingNote);
             if (on)
-                Note(!HplRayTracing.Applied(settings) ? "Применится после «OK»."
-                    : settings.rtShadows == 0 ? "Тени: картами теней."
-                    : "С трассировкой: " + HplRayTracing.TracedLights + " из " + HplRayTracing.ShadowedLights + " источников, чьи тени видны в кадре" + (HplRayTracing.TracedHandLights > 0 ? " + фонарь." : "."));
+                Note(!HplRayTracing.Applied(settings) ? OwnText("Применится после «OK».", "Click OK to apply.")
+                    : settings.rtShadows == 0 ? OwnText("Тени: картами теней.", "Using shadow maps.")
+                    : OwnText("С трассировкой: ", "Ray-traced shadows from ") + HplRayTracing.TracedLights + OwnText(" из ", " of ") + HplRayTracing.ShadowedLights + OwnText(" источников, чьи тени видны в кадре", " lights with visible shadows") + (HplRayTracing.TracedHandLights > 0 ? OwnText(" + фонарь.", " plus the lantern.") : "."));
             if (supported) Note(CompareHint("RayTracingToggle"));
         }
 
@@ -439,9 +444,9 @@ namespace RTXMnesia.Ui
         }
 
         /// <summary>What the path tracer of HDRP does not give (HplRayTracing.PathTracingSamples).</summary>
-        const string PathTracingNote = "Чисто, пока в кадре всё стоит; без окружающего света и тумана.";
+        string PathTracingNote => OwnText("Чисто, пока в кадре всё стоит; без окружающего света и тумана.", "Converges in static views. Ambient lighting and fog are disabled.");
         /// <summary>Frame generation: Unity has none of its own; NVIDIA's driver one is turned on in the NVIDIA App.</summary>
-        const string FrameGenerationNote = "NVIDIA Smooth Motion включается в NVIDIA App для UMnesiaRTX.exe (RTX 40 и 50); в игре своей генерации кадров нет.";
+        string FrameGenerationNote => OwnText("NVIDIA Smooth Motion включается в NVIDIA App для UMnesiaRTX.exe (RTX 40 и 50); в игре своей генерации кадров нет.", "Enable NVIDIA Smooth Motion for UMnesiaRTX.exe in the NVIDIA App on GeForce RTX 40 and 50 series GPUs.");
         string KeyActionLabel(string action) => action switch
         {
             "RayTracingToggle" => HdrText("Переключить трассировку", "Toggle ray tracing"),
@@ -469,8 +474,7 @@ namespace RTXMnesia.Ui
         // The calibration patch is drawn in the camera buffer, through a hole in the UI background.
         // Putting it in an ordinary UI texture would clamp its luminance to Paper White / Max Nits.
         static readonly Rect HdrPatch = new(420, 224, 250, 150);
-        string HdrText(string ru, string en) => _map.language != null &&
-            _map.language.language != null && _map.language.language.StartsWith("eng", System.StringComparison.OrdinalIgnoreCase) ? en : ru;
+        string HdrText(string ru, string en) => _map.language?.IsRussian == false ? en : ru;
 
         /// <summary>The HDR calibration window: the patch in the hole of the background, the sliders and the pattern choice.</summary>
         void HdrCalibration(HplUserSettings settings)

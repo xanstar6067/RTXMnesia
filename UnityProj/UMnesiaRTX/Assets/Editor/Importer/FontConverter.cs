@@ -12,7 +12,7 @@ namespace RTXMnesia.Importer
     /// <summary>
     /// The game's bitmap fonts (.fnt, AngelCode XML) → <see cref="HplFont"/> in Assets/AmnesiaImported/Fonts/&lt;name&gt;.asset,
     /// like cSDLFontData::CreateFromBitmapFile: metrics divided by lineHeight (the x size by base / lineHeight × lineHeight /
-    /// base, i.e. also lineHeight). The pages are stacked top to bottom into one atlas
+    /// base, i.e. also lineHeight). The pages are packed into one atlas
     /// (Textures/&lt;font path&gt;__gui.png, so it gets the GUI import settings). A font is looked up in the language's
     /// RESOURCES folders first (fonts/rus), then anywhere (FileSearcher).
     /// </summary>
@@ -39,31 +39,44 @@ namespace RTXMnesia.Importer
                 int baseLine = HplMath.Atoi(common.GetAttribute("base"));
                 if (lineHeight <= 0 || baseLine <= 0) throw new InvalidDataException("bad lineHeight / base");
 
-                // Pages stacked into one atlas (all pages of a font have the size scaleW × scaleH).
-                var pages = new List<DdsDecoder.Image>();
+                int pageWidth = HplMath.Atoi(common.GetAttribute("scaleW"));
+                int pageHeight = HplMath.Atoi(common.GetAttribute("scaleH"));
+                var pages = new List<string>();
                 foreach (XmlNode n in root["pages"].ChildNodes)
                 {
                     if (n is not XmlElement page || page.Name != "page") continue;
                     string pagePath = Path.Combine(Path.GetDirectoryName(abs), page.GetAttribute("file"));
-                    pages.Add(ImageLoader.Load(pagePath));
+                    pages.Add(pagePath);
                 }
                 if (pages.Count == 0) throw new InvalidDataException("no pages");
-                int width = pages[0].Width, pageHeight = pages[0].Height, height = pageHeight * pages.Count;
-                var pixels = new Color32[width * height];
-                for (int p = 0; p < pages.Count; p++)
+                int columns = pageHeight * pages.Count > 4096 ? Mathf.CeilToInt(Mathf.Sqrt(pages.Count)) : 1;
+                int width = pageWidth * columns;
+                int height = pageHeight * ((pages.Count + columns - 1) / columns);
+                // The Chinese fonts use the same ten pages with separate font definitions.
+                string atlasPath = TextureConverter.OutputAssetPath(columns > 1 ? pages[0] : abs, TextureRole.Gui);
+                string atlasFile = AmnesiaPaths.ToAbsolute(atlasPath);
+                var atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath);
+                if (columns == 1 || atlas == null || pages.Exists(page => File.GetLastWriteTimeUtc(page) > File.GetLastWriteTimeUtc(atlasFile)))
                 {
-                    var page = pages[p];
-                    if (page.Width != width || page.Height != pageHeight) throw new InvalidDataException("pages of different sizes");
-                    Array.Copy(page.Faces[0], 0, pixels, p * width * pageHeight, width * pageHeight);
+                    var pixels = new Color32[width * height];
+                    for (int p = 0; p < pages.Count; p++)
+                    {
+                        var page = ImageLoader.Load(pages[p]);
+                        if (page.Width != pageWidth || page.Height != pageHeight) throw new InvalidDataException("pages of different sizes");
+                        int left = (p % columns) * pageWidth;
+                        int top = (p / columns) * pageHeight;
+                        for (int row = 0; row < pageHeight; row++)
+                            Array.Copy(page.Faces[0], row * pageWidth, pixels, (top + row) * width + left, pageWidth);
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(atlasFile));
+                    File.WriteAllBytes(atlasFile, TextureConverter.EncodePng(pixels, width, height));
+                    AssetDatabase.ImportAsset(atlasPath, ImportAssetOptions.ForceSynchronousImport);
+                    atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath);
                 }
-                string atlasPath = TextureConverter.OutputAssetPath(abs, TextureRole.Gui);
-                Directory.CreateDirectory(Path.GetDirectoryName(AmnesiaPaths.ToAbsolute(atlasPath)));
-                File.WriteAllBytes(AmnesiaPaths.ToAbsolute(atlasPath), TextureConverter.EncodePng(pixels, width, height));
-                AssetDatabase.ImportAsset(atlasPath, ImportAssetOptions.ForceSynchronousImport);
 
                 var font = ScriptableObject.CreateInstance<HplFont>();
                 font.file = rel;
-                font.atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath);
+                font.atlas = atlas;
                 font.height = lineHeight;
                 float h = lineHeight;
                 int largest = -1;
@@ -76,11 +89,12 @@ namespace RTXMnesia.Importer
                     int x = HplMath.Atoi(c.GetAttribute("x")), y = HplMath.Atoi(c.GetAttribute("y"));
                     int w = HplMath.Atoi(c.GetAttribute("width")), gh = HplMath.Atoi(c.GetAttribute("height"));
                     int page = HplMath.Atoi(c.GetAttribute("page"));
-                    float top = page * pageHeight + y;
+                    float left = (page % columns) * pageWidth + x;
+                    float top = (page / columns) * pageHeight + y;
                     font.glyphs.Add(new HplFont.Glyph
                     {
                         id = id,
-                        uv = Rect.MinMaxRect((float)x / width, 1f - (top + gh) / height, (float)(x + w) / width, 1f - top / height),
+                        uv = Rect.MinMaxRect(left / width, 1f - (top + gh) / height, (left + w) / width, 1f - top / height),
                         offset = new Vector2(HplMath.Atoi(c.GetAttribute("xoffset")) / h, HplMath.Atoi(c.GetAttribute("yoffset")) / h),
                         size = new Vector2(w / h, gh / h),
                         advance = HplMath.Atoi(c.GetAttribute("xadvance")) / h,
@@ -88,7 +102,9 @@ namespace RTXMnesia.Importer
                 }
                 font.lastChar = largest;
 
-                string assetPath = HplCampaign.ForLanguage(language).AssetPath(FontsRoot + "/" + Path.GetFileNameWithoutExtension(abs) + ".asset");
+                string assetPath = language == null || language.IsRussian
+                    ? HplCampaign.ForLanguage(language).AssetPath(FontsRoot + "/" + Path.GetFileNameWithoutExtension(abs) + ".asset")
+                    : FontsRoot + "/Localized/" + Path.ChangeExtension(rel.Replace('\\', '/'), ".asset");
                 Directory.CreateDirectory(AmnesiaPaths.ToAbsolute(Path.GetDirectoryName(assetPath)));
                 var existing = AssetDatabase.LoadAssetAtPath<HplFont>(assetPath);
                 if (existing != null)

@@ -69,7 +69,7 @@ namespace RTXMnesia.Ui
             ShownThisRun = true;
             _firstStart = IsFirstStart;
             _assets = Resources.Load<HplPreMenuAssets>(HplPreMenuAssets.ResourceName);
-            _menu = Resources.Load<HplMenuAssets>(map.Campaign.ResourceName(HplMenuAssets.ResourceName));
+            _menu = map.LoadUiAssets<HplMenuAssets>(HplMenuAssets.ResourceName);
             _gammaSliderMax = Mathf.RoundToInt((GammaMax - GammaMin) / GammaStep);
             HplUserSettings.Gamma = HplUserSettings.SavedGamma();
             SetGammaValueToInput(HplUserSettings.Gamma);

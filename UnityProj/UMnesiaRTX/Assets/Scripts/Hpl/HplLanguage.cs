@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using RTXMnesia.Sound;
+using RTXMnesia.Ui;
 using UnityEngine;
 
 namespace RTXMnesia.Hpl
@@ -14,6 +16,16 @@ namespace RTXMnesia.Hpl
     /// </summary>
     public class HplLanguage : ScriptableObject
     {
+        public const string Default = "russian";
+        public const string PackMarker = "HplLanguages";
+        public static IReadOnlyList<string> Supported { get; } = Array.AsReadOnly(new[]
+        {
+            "brazilian_portuguese", "chinese", "english", "french", "german", "italian", Default, "spanish",
+        });
+
+        public static string ResourceName(HplCampaign campaign, string id) =>
+            campaign.ResourceName("Languages/" + id);
+
         [Serializable]
         public class Entry
         {
@@ -45,6 +57,17 @@ namespace RTXMnesia.Hpl
         public List<string> resourceDirs = new();
         public List<Category> categories = new();
         public List<Voice> voices = new();
+        public HplFont defaultFont, hintsFont, focusFont;
+        public HplSoundBank soundBank;
+
+        public bool IsRussian => string.IsNullOrEmpty(language) || language == Default;
+        public string UiResourceName(string name)
+        {
+            string path = HplCampaign.ForLanguage(this).ResourceName(name);
+            if (IsRussian) return path;
+            string variant = language == "chinese" ? "chinese" : "english";
+            return "LocalizedUi/" + variant + "/" + path;
+        }
 
         Dictionary<string, Dictionary<string, string>> _lookup;
         Dictionary<string, Voice> _voices;

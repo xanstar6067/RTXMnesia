@@ -24,7 +24,7 @@ namespace RTXMnesia.Importer
 
         public static HplMenuAssets Convert(ResourceIndex index, HplLanguage language, HplConfig config, ImportLog log)
         {
-            string assetPath = HplCampaign.ForLanguage(language).AssetPath(AssetPath);
+            string assetPath = LanguageConverter.UiAssetPath(AssetPath, language);
             var assets = AssetDatabase.LoadAssetAtPath<HplMenuAssets>(assetPath);
             bool created = assets == null;
             if (created) assets = ScriptableObject.CreateInstance<HplMenuAssets>();

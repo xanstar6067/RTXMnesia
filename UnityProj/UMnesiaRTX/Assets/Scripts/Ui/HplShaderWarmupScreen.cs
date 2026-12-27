@@ -108,7 +108,7 @@ namespace RTXMnesia.Ui
 
         public void Build(HplMap map)
         {
-            _russian = map.language == null || map.language.language != "english";
+            _russian = map.language?.IsRussian != false;
             var root = new GameObject("Shader preparation", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root.transform.SetParent(transform, false);
             Canvas = root.GetComponent<Canvas>();
@@ -134,7 +134,7 @@ namespace RTXMnesia.Ui
             text.transform.SetParent(area, false);
             Place(text.GetComponent<RectTransform>(), new Rect(0, 0, 800, 600));
             _text = text.AddComponent<HplGuiText>();
-            var menu = Resources.Load<HplMenuAssets>(HplMenuAssets.ResourceName);
+            var menu = map.LoadUiAssets<HplMenuAssets>(HplMenuAssets.ResourceName);
             _text.font = menu != null ? menu.guiFont : map.hud.defaultFont;
             _text.raycastTarget = false;
             Draw(null);

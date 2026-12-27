@@ -49,7 +49,7 @@ namespace RTXMnesia.Effects
             if (settings == null || s_phase != Phase.Idle || (comparison == Comparison.RayTracing && !Available)) return;
             s_settings = settings;
             s_comparison = comparison;
-            s_english = language != null && language.language != null && language.language.StartsWith("eng", System.StringComparison.OrdinalIgnoreCase);
+            s_english = language?.IsRussian == false;
             s_phase = Phase.Capture;
             s_start = Time.unscaledTime;
         }

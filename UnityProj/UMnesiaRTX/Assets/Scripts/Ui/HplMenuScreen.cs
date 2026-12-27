@@ -744,10 +744,13 @@ namespace RTXMnesia.Ui
                     CloseKeyConfig();
                     break;
                 case MenuControl.Apply:
+                    bool languageChanged = _ui.Settings.language != DraftSettings.language;
                     _ui.Settings = DraftSettings.Copy();
                     _ui.Settings.Apply(_map);
                     _ui.Settings.Save();
                     Show();
+                    if (languageChanged && _map.language?.language != _ui.Settings.language)
+                        Message(_menu.Translate("OptionsMenu", "ReqRestartMessage", "Restart the game to change the language."));
                     break;
                 case MenuControl.Benchmark:
                     if (!World.HplBenchmark.TryStart(_ui, DraftSettings, out string benchmarkError))

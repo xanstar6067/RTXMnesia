@@ -26,7 +26,9 @@ namespace RTXMnesia.Importer
 
         public static HplSoundBank Convert(ImportLog log, HplLanguage language)
         {
-            string bankPath = HplCampaign.ForLanguage(language).AssetPath(BankPath);
+            string bankPath = language == null || language.IsRussian
+                ? HplCampaign.ForLanguage(language).AssetPath(BankPath)
+                : SoundsRoot + "/Localized/" + language.campaignId + "/" + language.language + ".asset";
             Directory.CreateDirectory(AmnesiaPaths.ToAbsolute(Path.GetDirectoryName(bankPath)));
             var files = new List<string>(); // source-relative, in search order
             foreach (string folder in SoundFolders)

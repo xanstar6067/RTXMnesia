@@ -78,8 +78,8 @@ namespace RTXMnesia.Ui
             _fadeSpeed = menu != null ? menu.GetFloat("Credits", "FadeSpeed") : 0f;
             // cLuxCredits::LoadFonts: NormalFont game_default.fnt, HeaderFont menu.fnt (the converted fonts of the load
             // screen and the menu).
-            var load = Resources.Load<HplLoadScreenAssets>(map.Campaign.ResourceName(HplLoadScreenAssets.ResourceName));
-            var menus = Resources.Load<HplMenuAssets>(map.Campaign.ResourceName(HplMenuAssets.ResourceName));
+            var load = map.LoadUiAssets<HplLoadScreenAssets>(HplLoadScreenAssets.ResourceName);
+            var menus = map.LoadUiAssets<HplMenuAssets>(HplMenuAssets.ResourceName);
             _fontNormal = load != null ? load.defaultFont : null;
             _fontHeader = menus != null ? menus.menuFont : null;
             if (_fontNormal == null || _fontHeader == null) Debug.LogError("[RTXMnesia] Credits fonts missing (run Import > Load screen resources / Main menu)");

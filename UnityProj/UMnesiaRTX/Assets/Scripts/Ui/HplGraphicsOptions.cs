@@ -26,7 +26,9 @@ namespace RTXMnesia.Ui
         /// <summary>The anti-aliasing methods at the start of the image method list (off, FXAA, SMAA, TAA); DLSS follows.</summary>
         const int AaMethods = 4;
 
-        public static bool IsCombo(MenuControl c) => c >= MenuControl.Lighting && c <= MenuControl.Ssgi;
+        static string Own(Translate t, string ru, string en) => t("RTXMnesiaOptions", en, ru);
+
+        public static bool IsCombo(MenuControl c) => c == MenuControl.Language || c >= MenuControl.Lighting && c <= MenuControl.Ssgi;
 
         /// <summary>DLSS is chosen and runs on this GPU: it replaces the anti-aliasing of the graphics tab.</summary>
         public static bool DlssOn(HplUserSettings s) => s.dlssMode != (int)HplDlssMode.Off && HplDlss.Available;
@@ -37,15 +39,22 @@ namespace RTXMnesia.Ui
             current = 0;
             switch (control)
             {
+                case MenuControl.Language:
+                    foreach (string id in HplLanguage.Supported)
+                    {
+                        if (id == s.language) current = items.Count;
+                        items.Add(new HplComboItem(t("Languages", id, id)));
+                    }
+                    break;
                 case MenuControl.Lighting:
                     // The lighting set; ray tracing is a separate switch (ray tracing tab).
-                    items.Add(new HplComboItem("Классическое"));
-                    items.Add(new HplComboItem("Улучшенное"));
+                    items.Add(new HplComboItem(Own(t, "Классическое", "Classic")));
+                    items.Add(new HplComboItem(Own(t, "Улучшенное", "Enhanced")));
                     current = s.lightingSet;
                     break;
                 case MenuControl.Textures:
-                    items.Add(new HplComboItem("Классические"));
-                    items.Add(new HplComboItem("Улучшенные"));
+                    items.Add(new HplComboItem(Own(t, "Классические", "Classic")));
+                    items.Add(new HplComboItem(Own(t, "Улучшенные", "Enhanced")));
                     current = s.textures;
                     break;
                 case MenuControl.Water:
@@ -61,13 +70,13 @@ namespace RTXMnesia.Ui
                     break;
                 }
                 case MenuControl.ScreenMode:
-                    items.Add(new HplComboItem("Полноэкранный"));
-                    items.Add(new HplComboItem("Окно без рамки"));
-                    items.Add(new HplComboItem("Оконный"));
+                    items.Add(new HplComboItem(Own(t, "Полноэкранный", "Fullscreen")));
+                    items.Add(new HplComboItem(Own(t, "Окно без рамки", "Borderless window")));
+                    items.Add(new HplComboItem(Own(t, "Оконный", "Windowed")));
                     current = s.screenMode;
                     break;
                 case MenuControl.FpsLimit:
-                    foreach (int fps in HplGraphics.FpsLimits) items.Add(new HplComboItem(fps > 0 ? fps.ToString() : "Без ограничений"));
+                    foreach (int fps in HplGraphics.FpsLimits) items.Add(new HplComboItem(fps > 0 ? fps.ToString() : Own(t, "Без ограничений", "Unlimited")));
                     current = Array.IndexOf(HplGraphics.FpsLimits, s.fpsLimit);
                     break;
                 case MenuControl.TextureQuality:
@@ -81,7 +90,7 @@ namespace RTXMnesia.Ui
                     current = s.anisotropy;
                     break;
                 case MenuControl.TextureMemoryBudget:
-                    foreach (int gb in HplGraphics.TextureMemoryBudgetsGb) items.Add(new HplComboItem(gb + " ГБ"));
+                    foreach (int gb in HplGraphics.TextureMemoryBudgetsGb) items.Add(new HplComboItem(gb + Own(t, " ГБ", " GB")));
                     current = Array.IndexOf(HplGraphics.TextureMemoryBudgetsGb, s.textureMemoryBudgetGb);
                     break;
                 case MenuControl.ImageMethod:
@@ -94,11 +103,11 @@ namespace RTXMnesia.Ui
                     items.Add(new HplComboItem("FXAA"));
                     items.Add(new HplComboItem("SMAA"));
                     items.Add(new HplComboItem("TAA"));
-                    items.Add(new HplComboItem("DLAA (без масштабирования)", available));
-                    items.Add(new HplComboItem("DLSS: Качество", available));
-                    items.Add(new HplComboItem("DLSS: Баланс", available));
-                    items.Add(new HplComboItem("DLSS: Производительность", available));
-                    items.Add(new HplComboItem("DLSS: Макс. производительность", available));
+                    items.Add(new HplComboItem(Own(t, "DLAA (без масштабирования)", "DLAA (native resolution)"), available));
+                    items.Add(new HplComboItem(Own(t, "DLSS: Качество", "DLSS Quality"), available));
+                    items.Add(new HplComboItem(Own(t, "DLSS: Баланс", "DLSS Balanced"), available));
+                    items.Add(new HplComboItem(Own(t, "DLSS: Производительность", "DLSS Performance"), available));
+                    items.Add(new HplComboItem(Own(t, "DLSS: Макс. производительность", "DLSS Ultra Performance"), available));
                     current = DlssOn(s) ? AaMethods - 1 + s.dlssMode : s.antialiasing;
                     break;
                 }
@@ -111,7 +120,7 @@ namespace RTXMnesia.Ui
                     break;
                 case MenuControl.HdrMode:
                     items.Add(new HplComboItem(t("OptionsMenu", "Off", "Выкл")));
-                    items.Add(new HplComboItem("Авто"));
+                    items.Add(new HplComboItem(Own(t, "Авто", "Auto")));
                     items.Add(new HplComboItem(t("OptionsMenu", "On", "Вкл")));
                     current = s.hdrMode;
                     break;
@@ -121,14 +130,14 @@ namespace RTXMnesia.Ui
                     uint allowed = HplDlss.AvailablePresets((HplDlssMode)s.dlssMode);
                     var presets = HplDlss.Presets();
                     foreach (uint p in presets)
-                        items.Add(new HplComboItem(p == 0 ? "Авто (по выбору NVIDIA)" : PresetLabel(p), p == 0 || (allowed & p) != 0));
+                        items.Add(new HplComboItem(p == 0 ? Own(t, "Авто (по выбору NVIDIA)", "Auto (NVIDIA default)") : PresetLabel(p, t), p == 0 || (allowed & p) != 0));
                     current = presets.IndexOf((uint)s.dlssPreset);
                     break;
                 }
                 case MenuControl.RtShadows:
                     items.Add(new HplComboItem(t("OptionsMenu", "Off", "Выкл")));
                     for (int i = 1; i < HplRayTracing.ShadowLights.Length; i++)
-                        items.Add(new HplComboItem(RtLevel(i, t) + " (до " + HplRayTracing.ShadowLights[i] + " источников)"));
+                        items.Add(new HplComboItem(RtLevel(i, t) + Own(t, " (до ", " (up to ") + HplRayTracing.ShadowLights[i] + Own(t, " источников)", " lights)")));
                     current = s.rtShadows;
                     break;
                 case MenuControl.RtAo:
@@ -149,7 +158,7 @@ namespace RTXMnesia.Ui
                 case MenuControl.RtPathTracing:
                     items.Add(new HplComboItem(t("OptionsMenu", "Off", "Выкл")));
                     for (int i = 1; i < HplRayTracing.PathTracingSamples.Length; i++)
-                        items.Add(new HplComboItem(HplRayTracing.PathTracingSamples[i] + " сэмплов на кадр"));
+                        items.Add(new HplComboItem(HplRayTracing.PathTracingSamples[i] + Own(t, " сэмплов на кадр", " samples per frame")));
                     current = s.rtPathTracing;
                     break;
                 case MenuControl.Ssgi:
@@ -171,27 +180,28 @@ namespace RTXMnesia.Ui
         /// <summary>The label above a drop-down list.</summary>
         public static string Label(MenuControl control, Translate t) => control switch
         {
-            MenuControl.Lighting => "Освещение",
+            MenuControl.Language => t("OptionsMenu", "Language", "Language"),
+            MenuControl.Lighting => Own(t, "Освещение", "Lighting"),
             MenuControl.HdrMode => "HDR",
-            MenuControl.Textures => "Текстуры",
+            MenuControl.Textures => Own(t, "Текстуры", "Textures"),
             MenuControl.Water => t("WaterOptions", "Water", "Вода"),
             MenuControl.Resolution => t("OptionsMenu", "Resolution", "Разрешение"),
             MenuControl.ScreenMode => t("OptionsMenu", "Screen", "Экран"),
-            MenuControl.FpsLimit => "Ограничение FPS",
+            MenuControl.FpsLimit => Own(t, "Ограничение FPS", "Frame rate limit"),
             MenuControl.TextureQuality => t("OptionsMenu", "TexQuality", "Качество текстур"),
-            MenuControl.TextureMemoryBudget => "Бюджет видеопамяти",
+            MenuControl.TextureMemoryBudget => Own(t, "Бюджет видеопамяти", "VRAM budget"),
             MenuControl.Anisotropy => t("OptionsMenu", "Anisotropy", "Анизотропная фильтрация"),
-            MenuControl.ImageMethod => "Метод",
+            MenuControl.ImageMethod => Own(t, "Метод", "Method"),
             MenuControl.Shadows => t("OptionsMenu", "Shadows", "Тени"),
-            MenuControl.DlssPreset => "Модель DLSS",
-            MenuControl.RtShadows => "Тени (трассировка)",
+            MenuControl.DlssPreset => Own(t, "Модель DLSS", "DLSS model"),
+            MenuControl.RtShadows => Own(t, "Тени (трассировка)", "Ray-traced shadows"),
             MenuControl.RtPathTracing => "Path tracing",
-            MenuControl.RtAllShadows => "Тени от всех источников",
-            MenuControl.RtLanternShadows => "Тени от фонаря",
-            MenuControl.RtGi => "Глобальное освещение (RTGI)",
-            MenuControl.RtReflections => "Отражения (трассировка)",
-            MenuControl.RtAo => "Затенение (RTAO)",
-            MenuControl.Ssgi => "Отражённый свет (SSGI)",
+            MenuControl.RtAllShadows => Own(t, "Тени от всех источников", "Shadows from all lights"),
+            MenuControl.RtLanternShadows => Own(t, "Тени от фонаря", "Lantern shadows"),
+            MenuControl.RtGi => Own(t, "Глобальное освещение (RTGI)", "Global illumination (RTGI)"),
+            MenuControl.RtReflections => Own(t, "Отражения (трассировка)", "Ray-traced reflections"),
+            MenuControl.RtAo => Own(t, "Затенение (RTAO)", "Ambient occlusion (RTAO)"),
+            MenuControl.Ssgi => Own(t, "Отражённый свет (SSGI)", "Indirect lighting (SSGI)"),
             _ => "",
         };
 
@@ -201,18 +211,18 @@ namespace RTXMnesia.Ui
             1 => t("OptionsMenu", "Low", "Низкое"),
             2 => t("OptionsMenu", "Medium", "Среднее"),
             3 => t("OptionsMenu", "High", "Высокое"),
-            _ => "Ультра",
+            _ => Own(t, "Ультра", "Ultra"),
         };
 
         /// <summary>A DLSS model: its letter and generation (F — the last CNN model, J/K — transformer, L/M — transformer 2).</summary>
-        static string PresetLabel(uint preset)
+        static string PresetLabel(uint preset, Translate t)
         {
             string letter = HplDlss.PresetLetter(preset);
             string kind = letter switch
             {
                 "A" or "B" or "C" or "D" or "E" or "F" => "CNN",
-                "J" or "K" => "трансформер",
-                "L" or "M" => "трансформер 2",
+                "J" or "K" => Own(t, "трансформер", "Transformer"),
+                "L" or "M" => Own(t, "трансформер 2", "Transformer 2"),
                 _ => "",
             };
             return kind.Length > 0 ? letter + " (" + kind + ")" : letter;
@@ -226,6 +236,7 @@ namespace RTXMnesia.Ui
             switch (control)
             {
                 // s.lighting is the ray tracing switch, the list is the lighting set.
+                case MenuControl.Language: s.language = HplLanguage.Supported[index]; break;
                 case MenuControl.Lighting: s.lightingSet = index; break;
                 case MenuControl.Textures: s.textures = index; break;
                 case MenuControl.Water: s.water = index; break;

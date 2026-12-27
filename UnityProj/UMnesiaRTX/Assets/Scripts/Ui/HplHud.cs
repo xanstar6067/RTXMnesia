@@ -626,7 +626,7 @@ namespace RTXMnesia.Ui
             _deathText = CreateText(screen, "Death text", defaultFont);
             _hintText = CreateText(screen, "Hint text", hintsFont);
             // The completion counter: menu.cfg CompletionCounter DefaultFont (game_header.fnt, from the inventory resources).
-            var inventoryAssets = Resources.Load<HplInventoryAssets>(HplInventoryAssets.ResourceName);
+            var inventoryAssets = _map.LoadUiAssets<HplInventoryAssets>(HplInventoryAssets.ResourceName);
             _completionText = CreateText(screen, "Completion text", inventoryAssets != null ? inventoryAssets.headerFont : defaultFont);
             // Anchor to the actual window corner, including widescreen areas outside the virtual 800x600 screen.
             _fpsText = CreateText((RectTransform)_canvas.transform, "FPS counter", defaultFont);

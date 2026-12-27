@@ -15,6 +15,12 @@ namespace RTXMnesia.Ui
     public sealed class HplUserSettings
     {
         public const string PrefsKey = "RTXMnesia.UserSettings.v1";
+        public string language = HplLanguage.Default;
+        static string s_startupLanguage;
+        public static string StartupLanguage => s_startupLanguage ??= ReadSaved().language;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStartupLanguage() => s_startupLanguage = null;
         public float mouseSensitivity = 1f, masterVolume = 1f;
         public bool invertMouse, smoothMouse = true, subtitles = true, hints = true, crosshair = true;
         /// <summary>Old screen flag, read only to migrate to <see cref="screenMode"/>.</summary>
@@ -173,6 +179,9 @@ namespace RTXMnesia.Ui
 
         public void Validate()
         {
+            bool supported = false;
+            foreach (string id in HplLanguage.Supported) supported |= language == id;
+            if (!supported) language = HplLanguage.Default;
             hdrMode = Mathf.Clamp(hdrMode, 0, 2);
             hdrPeak = HplHdr.Finite(hdrPeak, 1000, HplHdr.MinPeak, HplHdr.MaxPeak);
             hdrPaperWhite = HplHdr.Finite(hdrPaperWhite, 160, HplHdr.MinWhite, HplHdr.MaxWhite);

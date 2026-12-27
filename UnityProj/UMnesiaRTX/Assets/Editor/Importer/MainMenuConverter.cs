@@ -13,12 +13,14 @@ namespace RTXMnesia.Importer
         [MenuItem("Tools/RTXMnesia/Import/Justine menu and build scenes")]
         public static void ConvertJustineBatch()
         {
+            LanguageConverter.EnsurePacks();
             LevelConverter.ConvertMenuBackground(Path.Combine(AmnesiaPaths.SourceRoot, HplCampaign.Justine.MenuMap));
             ConfigureBuildScenes();
         }
         [MenuItem("Tools/RTXMnesia/Import/Main menu and build scenes")]
         public static void ConvertBatch()
         {
+            LanguageConverter.EnsurePacks();
             string source = Path.Combine(AmnesiaPaths.SourceRoot, "main_menu/main/menu_bg.map");
             string menu = LevelConverter.ConvertMenuBackground(source);
             if (menu != HplGameUi.MainMenuScene) throw new InvalidOperationException("Unexpected menu scene path: " + menu);

@@ -47,8 +47,8 @@ namespace RTXMnesia.Ui
 
         public HplBugReportView(HplMap map, Transform parent)
         {
-            _english = map.language?.language?.StartsWith("eng", StringComparison.OrdinalIgnoreCase) == true;
-            _assets = Resources.Load<HplMenuAssets>(map.Campaign.ResourceName(HplMenuAssets.ResourceName));
+            _english = map.language?.IsRussian == false;
+            _assets = map.LoadUiAssets<HplMenuAssets>(HplMenuAssets.ResourceName);
             _root = new GameObject("HPL bug report", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler)) { hideFlags = HideFlags.DontSave };
             _root.transform.SetParent(parent, false);
             var canvas = _root.GetComponent<Canvas>();

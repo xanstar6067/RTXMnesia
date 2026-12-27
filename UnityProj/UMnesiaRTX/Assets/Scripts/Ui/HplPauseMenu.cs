@@ -36,6 +36,7 @@ namespace RTXMnesia.Ui
         VisibleDarkness,
         Benchmark,
         ShowFps,
+        Language,
     }
 
     /// <summary>The state of the windows added to the menu after the first version (profiles, start game, messages).</summary>
@@ -106,7 +107,7 @@ namespace RTXMnesia.Ui
         {
             _titleScreen = titleScreen;
             _map = map;
-            _assets = Resources.Load<HplMenuAssets>(map.Campaign.ResourceName(HplMenuAssets.ResourceName));
+            _assets = map.LoadUiAssets<HplMenuAssets>(HplMenuAssets.ResourceName);
             _root = new GameObject("HPL game menu", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             _root.hideFlags = HideFlags.DontSave;
             _root.transform.SetParent(parent, false);
@@ -180,7 +181,7 @@ namespace RTXMnesia.Ui
             return -1;
         }
         public string Translate(string category, string entry, string fallback) =>
-            category == "WaterOptions" ? HdrText(fallback, entry) : T(category, entry, fallback);
+            category is "WaterOptions" or "RTXMnesiaOptions" ? OwnText(fallback, entry) : T(category, entry, fallback);
         public bool TrySlider(Vector2 position, out MenuControl control)
         {
             var p = VirtualPoint(position);
@@ -338,10 +339,10 @@ namespace RTXMnesia.Ui
                 Add("Start Game", "Новая игра", MenuControl.NewGame);
                 if (HasSave && !justine) Add("Load Game", "Загрузить игру", MenuControl.LoadGame);
                 // Own entries (in HPL2 Justine is a separate launch): the other campaign's title screen.
-                if (!justine) AddOwn(JustineLabel, MenuControl.Justine);
+                if (!justine) AddOwn(OwnText(JustineLabel, "Justine"), MenuControl.Justine);
                 Add("Options", "Настройки", MenuControl.Options);
                 Add("Change Profile", "Сменить профиль", MenuControl.ChangeProfile);
-                if (justine) AddOwn(MainCampaignLabel, MenuControl.MainCampaign);
+                if (justine) AddOwn(OwnText(MainCampaignLabel, "Main game"), MenuControl.MainCampaign);
                 Add("Exit", "Выход", MenuControl.Quit);
             }
             else

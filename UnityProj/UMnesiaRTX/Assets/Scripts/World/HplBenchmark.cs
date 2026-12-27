@@ -129,7 +129,7 @@ namespace RTXMnesia.World
             _cursorLock = Cursor.lockState; _cursorVisible = Cursor.visible;
             _random = UnityEngine.Random.state;
             _hplRandom = HplMath.ExchangeRandom(new System.Random(317));
-            _english = _owner.Map.language?.language?.StartsWith("eng", StringComparison.OrdinalIgnoreCase) == true;
+            _english = _owner.Map.language?.IsRussian == false;
             CreateOverlay();
             _soundPaused = _owner.Map.sound.MenuPaused;
             // Include all initially loaded scenes, so a multi-scene editor setup is suspended too.
@@ -211,7 +211,7 @@ namespace RTXMnesia.World
                 }
                 if (!CancelRequested && SceneIndex == HplBenchmarkRoute.All.Length)
                 {
-                    var assets = Resources.Load<HplMenuAssets>(_owner.Map.Campaign.ResourceName(HplMenuAssets.ResourceName));
+                    var assets = _owner.Map.LoadUiAssets<HplMenuAssets>(HplMenuAssets.ResourceName);
                     _resultChoice = HplBenchmarkResults.Choice.None;
                     _text.Clear(); _holdBar.gameObject.SetActive(false); SetCounterActive(false);
                     _results = new HplBenchmarkResults(_canvas, assets != null ? assets.guiFont : _owner.Map.hud.defaultFont,

@@ -24,7 +24,7 @@ namespace RTXMnesia.Importer
 
         public static HplInventoryAssets Convert(ResourceIndex index, HplLanguage language, ImportLog log)
         {
-            string assetPath = HplCampaign.ForLanguage(language).AssetPath(AssetPath);
+            string assetPath = LanguageConverter.UiAssetPath(AssetPath, language);
             var assets = AssetDatabase.LoadAssetAtPath<HplInventoryAssets>(assetPath);
             bool created = assets == null;
             if (created) assets = ScriptableObject.CreateInstance<HplInventoryAssets>();

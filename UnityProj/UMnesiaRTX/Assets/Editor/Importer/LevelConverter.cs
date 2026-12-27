@@ -1554,12 +1554,7 @@ namespace RTXMnesia.Importer
             string[] crosshairs = { "default", "over_grab", "over_push", "over_ignite", "over_pick", "over_leveldoor", "over_ladder" };
             hud.crosshairs = crosshairs.Select(c => RuntimeTexture($"hud_crosshair_{c}.tga", TextureRole.Gui)).ToArray();
             // The HUD fonts of the language (LuxMessageHandler, LuxHintHandler, cLuxPlayer::LoadFonts).
-            hud.defaultFont = FontConverter.Convert("game_default.fnt", map.language, _index, _log);
-            string hintsFont = map.menuConfig != null ? map.menuConfig.GetString("Hints", "DefaultFont") : "";
-            hud.hintsFont = FontConverter.Convert(string.IsNullOrEmpty(hintsFont) ? "game_hints.fnt" : hintsFont, map.language, _index, _log);
-            string focusFont = _gameConfig != null ? _gameConfig.GetString("Player_General", "FocusTextFont") : "";
-            hud.focusFont = string.IsNullOrEmpty(focusFont) || focusFont == "game_default.fnt" ? hud.defaultFont
-                : FontConverter.Convert(focusFont, map.language, _index, _log);
+            (hud.defaultFont, hud.hintsFont, hud.focusFont) = LanguageConverter.HudFonts(map.language, map.menuConfig, _gameConfig, _index, _log);
             map.hud = hud;
             MenuConverter.Convert(_index, map.language, map.menuConfig, _log);
             InventoryConverter.Convert(_index, map.language, _log);

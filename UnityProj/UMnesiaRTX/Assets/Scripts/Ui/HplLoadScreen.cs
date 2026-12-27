@@ -102,7 +102,7 @@ namespace RTXMnesia.Ui
         void Init(HplMap from)
         {
             _fromMap = from.MapName;
-            _assets = Resources.Load<HplLoadScreenAssets>(from.Campaign.ResourceName(HplLoadScreenAssets.ResourceName));
+            _assets = from.LoadUiAssets<HplLoadScreenAssets>(HplLoadScreenAssets.ResourceName);
             if (_assets == null) Debug.LogError("[RTXMnesia] Load screen resources missing (run Import > Level or Import > Load screen resources)");
             _language = from.language;
             var menu = from.menuConfig;

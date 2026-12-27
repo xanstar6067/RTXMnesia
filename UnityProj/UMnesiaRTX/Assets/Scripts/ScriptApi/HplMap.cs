@@ -32,6 +32,14 @@ namespace RTXMnesia.ScriptApi
         [Tooltip("config/default_user_keys.cfg: key names in messages and hints ($ButJournal).")]
         public HplConfig keysConfig;
         public HplLanguage language;
+        public bool HasLanguagePacks { get; private set; }
+
+        public T LoadUiAssets<T>(string resourceName) where T : ScriptableObject
+        {
+            string path = language != null && !language.IsRussian
+                ? language.UiResourceName(resourceName) : Campaign.ResourceName(resourceName);
+            return Resources.Load<T>(path);
+        }
         [Tooltip("Decorative main-menu world: no player, level script or in-game pause UI.")]
         public bool menuBackground;
         public Camera backgroundCamera;
@@ -252,6 +260,7 @@ namespace RTXMnesia.ScriptApi
             if (!IsBenchmark && !menuBackground && _arrival == null) _loadGame = RTXMnesia.Save.HplSaveHandler.TakePending(mapFile);
             if (effects == null && !TryGetComponent(out effects)) effects = gameObject.AddComponent<HplEffects>();
             if (hud == null && !TryGetComponent(out hud)) hud = gameObject.AddComponent<HplHud>();
+            ApplyStartupLanguage();
             HplKeyBindings.SetDefaultsConfig(keysConfig);
             effects.Init(this);
             hud.Init(this);
@@ -827,6 +836,25 @@ namespace RTXMnesia.ScriptApi
         {
             foreach (var l in root.GetComponentsInChildren<AmnesiaLight>(true)) if (l.name == name) return l;
             return null;
+        }
+
+        void ApplyStartupLanguage()
+        {
+            HasLanguagePacks = Resources.Load<TextAsset>(HplLanguage.PackMarker) != null;
+            if (!HasLanguagePacks || !Application.isPlaying) return;
+
+            string id = HplUserSettings.StartupLanguage;
+            if (id == HplLanguage.Default) return;
+
+            var selected = Resources.Load<HplLanguage>(HplLanguage.ResourceName(Campaign, id));
+            if (selected == null || selected.soundBank == null || selected.defaultFont == null ||
+                selected.hintsFont == null || selected.focusFont == null) return;
+            language = selected;
+            hud.defaultFont = selected.defaultFont;
+            hud.hintsFont = selected.hintsFont;
+            hud.focusFont = selected.focusFont;
+            if (sound == null && !TryGetComponent(out sound)) sound = gameObject.AddComponent<Sound.HplSoundHandler>();
+            sound.bank = selected.soundBank;
         }
 
         // ------------------------------------------------------------------ sound
