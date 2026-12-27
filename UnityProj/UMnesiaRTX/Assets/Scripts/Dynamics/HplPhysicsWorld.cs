@@ -55,6 +55,7 @@ namespace RTXMnesia.Dynamics
             var created = new List<HplPhysicsBody>();
             entity.TryGetComponent<AmnesiaEntity>(out var source);
             var joints = entity.GetComponentsInChildren<AmnesiaJoint>(true);
+            bool shackles = IsSingleShackle(source?.file);
             foreach (var data in entity.GetComponentsInChildren<AmnesiaBody>(true))
             {
                 if (_byData.ContainsKey(data)) continue;
@@ -62,6 +63,9 @@ namespace RTXMnesia.Dynamics
                     AlignFunnelColliders(data);
                 var fitted = source != null ? HplSolidPropCollision.Fit(data, source.file, joints) : null;
                 var body = new HplPhysicsBody(this, entity.name + "_" + data.name, data, surfaces, interpolate, fitted);
+                // Floor contact can drive a link into its neighbour or against a joint limit.
+                // Cap PhysX's separation speed so that correcting the overlap does not whip the chain.
+                if (shackles && !body.IsStatic) body.Rigidbody.maxDepenetrationVelocity = 1f;
                 Bodies.Add(body);
                 _byRigidbody[body.Rigidbody] = body;
                 _byData[data] = body;
@@ -77,6 +81,9 @@ namespace RTXMnesia.Dynamics
             }
             return created;
         }
+
+        internal static bool IsSingleShackle(string file) => file is
+            "entities/prison/shackles/shackles_single.ent" or "entities/prison/shackles/shackles_single_long.ent";
 
         // funnel.ent repeats the entity-space cylinder poses in the body-relative fields.
         // The body itself already turns local Y into Z. Keep the three original cylinders

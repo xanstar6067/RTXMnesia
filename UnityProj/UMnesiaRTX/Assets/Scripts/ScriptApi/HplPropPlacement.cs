@@ -208,6 +208,27 @@ namespace RTXMnesia.ScriptApi
                     }
         }
 
+        // Keep coherent poses and ordinary swings. A legacy solver explosion can leave several
+        // links moving rapidly while already spinning above the body's configured angular limit.
+        public static bool DiscardUnstableShacklePose(HplProp prop, SavedFullEntity saved)
+        {
+            if (!HplPhysicsWorld.IsSingleShackle(prop.Component.file) || saved.joints.Exists(j => j.broken))
+                return false;
+            int unstableLinks = 0;
+            for (int i = 0; i < prop.PhysicsBodies.Count && i < saved.bodies.Count; i++)
+            {
+                var body = prop.PhysicsBodies[i];
+                var state = saved.bodies[i];
+                float angularLimit = body.Rigidbody.maxAngularVelocity;
+                if (body.IsStatic || state.linearVelocity.sqrMagnitude <= 4f * 4f ||
+                    state.angularVelocity.sqrMagnitude <= angularLimit * angularLimit)
+                    continue;
+                unstableLinks++;
+                if (unstableLinks >= 2) return true;
+            }
+            return false;
+        }
+
         // Old saves may be many kilometres below a one-sided floor, or still vibrating in the shelf.
         // Return true when the saved pose and velocity should be skipped.
         public static bool RecoverPose(HplMap map, string level, string name, HplPhysicsBody body, SavedBody saved)

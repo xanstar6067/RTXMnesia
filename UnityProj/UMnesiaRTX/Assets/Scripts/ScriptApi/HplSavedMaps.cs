@@ -505,7 +505,8 @@ namespace RTXMnesia.ScriptApi
             if (e is not HplProp prop) return;
 
             prop.SetStaticPhysics(f.staticPhysics);
-            for (int i = 0; i < prop.PhysicsBodies.Count && i < f.bodies.Count; i++)
+            bool keepInitialPose = HplPropPlacement.DiscardUnstableShacklePose(prop, f);
+            for (int i = 0; !keepInitialPose && i < prop.PhysicsBodies.Count && i < f.bodies.Count; i++)
             {
                 var body = prop.PhysicsBodies[i];
                 var b = f.bodies[i];
