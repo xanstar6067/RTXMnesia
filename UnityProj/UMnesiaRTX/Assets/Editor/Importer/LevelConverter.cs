@@ -221,6 +221,8 @@ namespace RTXMnesia.Importer
             }
 
             BuildEntityTemplates(root.transform, entities);
+            if (!_menuBackground && string.Equals(_mapRelative, HplCisternFlesh.MapPath, StringComparison.OrdinalIgnoreCase))
+                CisternFleshConverter.ConvertBatch();
             BuildEnvironment(mapData, root.transform);
             BuildScriptRuntime(root);
             finish?.Invoke(root);
