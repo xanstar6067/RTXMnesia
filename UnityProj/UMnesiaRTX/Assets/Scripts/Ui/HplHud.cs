@@ -18,6 +18,8 @@ namespace RTXMnesia.Ui
         [Tooltip("menu.cfg Messages QuestAddedIcon, imported.")]
         public Texture2D questAddedIcon;
         public bool showSubtitles = true;
+        public bool showEffectSubtitles, simpleFocusIcon;
+        Texture2D _activeCrosshair;
         public bool showHints = true;
         [Tooltip("graphics/hud/hud_crosshair_*.tga by FocusCrosshair: default, grab, push, ignite, pick, leveldoor, ladder.")]
         public Texture2D[] crosshairs = new Texture2D[7];
@@ -149,10 +151,9 @@ namespace RTXMnesia.Ui
                 var names = new List<string>();
                 foreach (string slot in new[] { "Primary", "Secondary" })
                 {
-                    // "Keyboard.J", "MouseButton.LeftMouse"; gamepad bindings are not used.
                     string binding = bound != null ? (slot == "Primary" ? bound.primary : bound.secondary)
                         : keys != null ? keys.GetString(action, slot) : "";
-                    if (string.IsNullOrEmpty(binding) || binding.StartsWith("Gamepad", System.StringComparison.Ordinal)) continue;
+                    if (string.IsNullOrEmpty(binding) || UnityEngine.InputSystem.Gamepad.current == null && binding.StartsWith("Gamepad", System.StringComparison.Ordinal) && names.Count > 0) continue;
                     string key = binding.Substring(binding.IndexOf('.') + 1);
                     names.Add(TryTranslate("ButtonNames", key, out string translated) ? translated : key);
                 }
@@ -160,7 +161,8 @@ namespace RTXMnesia.Ui
                 HplLog.Error($"String parser could not find action '{action}' invalid!");
                 return "BADACTION";
             }
-            if (command == "Look") return Translate("Hints", "Mouse");
+            if (command == "Look") return Translate("Hints", "Mouse")
+                + (UnityEngine.InputSystem.Gamepad.current != null ? " / " + Translate("Hints", "Thumbstick") : "");
             HplLog.Error($"String parser command '{command}' invalid!");
             return "BADCOMMAND";
         }
@@ -368,7 +370,7 @@ namespace RTXMnesia.Ui
                     _insanityFadeImage.color = new Color(c.r * a * (1f - fade), c.g * a * (1f - fade), c.b * a * (1f - fade), c.a * a);
                 }
             }
-            if (stream != null && showSubtitles && !string.IsNullOrEmpty(stream.Subtitle) && defaultFont != null &&
+            if (stream != null && showEffectSubtitles && !string.IsNullOrEmpty(stream.Subtitle) && defaultFont != null &&
                 (effects == null || !effects.PlayVoice.Active))
             {
                 var size = new Vector2(18f, 18f);
@@ -530,6 +532,8 @@ namespace RTXMnesia.Ui
                 }
                 var kind = draw ? player.States.Current.GetCrosshair() : null;
                 if (kind.HasValue && (int)kind.Value < crosshairs.Length) texture = crosshairs[(int)kind.Value];
+                if (simpleFocusIcon && kind.HasValue && (int)kind.Value > 0 && _activeCrosshair != null)
+                    texture = _activeCrosshair;
                 if (draw && player.States.Current is Player.PlayerStateUseItem useItem) texture = _map.GameUi?.Inventory?.Icon(useItem.Item);
             }
             // The fade is drawn in HPL2's HUD set above the crosshair and focus text (z 3.2 vs 1): it darkens them.
@@ -627,6 +631,7 @@ namespace RTXMnesia.Ui
             _hintText = CreateText(screen, "Hint text", hintsFont);
             // The completion counter: menu.cfg CompletionCounter DefaultFont (game_header.fnt, from the inventory resources).
             var inventoryAssets = _map.LoadUiAssets<HplInventoryAssets>(HplInventoryAssets.ResourceName);
+            _activeCrosshair = inventoryAssets?.Texture("hud_crosshair_active.tga");
             _completionText = CreateText(screen, "Completion text", inventoryAssets != null ? inventoryAssets.headerFont : defaultFont);
             // Anchor to the actual window corner, including widescreen areas outside the virtual 800x600 screen.
             _fpsText = CreateText((RectTransform)_canvas.transform, "FPS counter", defaultFont);

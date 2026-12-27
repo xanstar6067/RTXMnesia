@@ -36,7 +36,9 @@ namespace RTXMnesia.Ui
         VisibleDarkness,
         Benchmark,
         ShowFps,
-        Language,
+        Language, EffectSubtitles, DeathHints, FocusIconStyle,
+        InvertGamepad, StickLess, StickMore, StickSlider,
+        Achievements, AchievementPrevious, AchievementNext, AchievementBack,
     }
 
     /// <summary>The state of the windows added to the menu after the first version (profiles, start game, messages).</summary>
@@ -58,6 +60,9 @@ namespace RTXMnesia.Ui
         public int tinderboxes;
         /// <summary>The HDR calibration window (opened from the display tab) is open.</summary>
         public bool hdrCalibration;
+        internal HplAchievementCatalog achievementCatalog;
+        internal HashSet<string> unlockedAchievements;
+        internal int achievementPage = -1;
     }
 
     /// <summary>The open drop-down list (cWidgetComboBox menu): its control, first shown choice and the highlighted one.</summary>
@@ -226,7 +231,7 @@ namespace RTXMnesia.Ui
             _opacity = opacity;
             _shade.color = new Color(0, 0, 0, _titleScreen ? 0 : 0.5f * opacity);
             _logo.enabled = _titleScreen && _logo.texture != null && !confirmQuit && !options && saves == null && keyConfig == null &&
-                            extras.profiles == null && !extras.startGame;
+                            extras.profiles == null && !extras.startGame && extras.achievementPage < 0;
             if (_logo.enabled)
             {
                 float width = Screen.height > 0 ? Screen.width * 600f / Screen.height : 800;
@@ -288,6 +293,7 @@ namespace RTXMnesia.Ui
                 if (combo != null) ComboList(combo, settings);
             }
             else if (saves != null) LoadGame(saves, selectedSave);
+            else if (extras.achievementPage >= 0) DrawAchievements(extras);
             else Main(extras);
             for (int i = _pieceIndex; i < _pieces.Count; i++) _pieces[i].enabled = false;
             for (int i = _popupPieceIndex; i < _popupPieces.Count; i++) _popupPieces[i].enabled = false;
@@ -343,6 +349,7 @@ namespace RTXMnesia.Ui
                 Add("Options", "Настройки", MenuControl.Options);
                 Add("Change Profile", "Сменить профиль", MenuControl.ChangeProfile);
                 if (justine) AddOwn(OwnText(MainCampaignLabel, "Main game"), MenuControl.MainCampaign);
+                AddOwn(AchievementsTitle, MenuControl.Achievements);
                 Add("Exit", "Выход", MenuControl.Quit);
             }
             else
@@ -358,6 +365,7 @@ namespace RTXMnesia.Ui
                 Add("ExitToMainMenu", "В главное меню", MenuControl.ReturnTitle);
                 // Not in Justine (mbPTestActivated), for a dead player or in hard mode.
                 if ((_map.player == null || !_map.player.IsDead) && !extras.hardModeSave && !justine) Add("ExitAndSave", "Сохранить и выйти", MenuControl.ExitAndSave);
+                AddOwn(AchievementsTitle, MenuControl.Achievements);
                 // No quit-the-application entry in the game menu: cLuxMainMenu adds "Exit" only without a map (or with
                 // Main ExitMenuDirectly, off by default); the application is quit from the title screen.
             }

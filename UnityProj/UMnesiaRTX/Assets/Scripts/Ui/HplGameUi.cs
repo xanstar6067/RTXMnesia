@@ -6,6 +6,25 @@ namespace RTXMnesia.Ui
 {
     public enum UiScreen { Menu, Inventory, Journal, Debug, BugReport }
 
+    // Direction and confirm are edge-triggered, just like the keyboard shortcuts.
+    internal static class UiInput
+    {
+        public static bool Start => Gamepad.current?.startButton.wasPressedThisFrame == true;
+        public static bool Back => Gamepad.current?.buttonEast.wasPressedThisFrame == true;
+        public static bool Accept => Gamepad.current?.buttonSouth.wasPressedThisFrame == true;
+        public static bool Skip => Start || Back || Accept;
+        public static bool Confirm => Accept || Keyboard.current?.enterKey.wasPressedThisFrame == true ||
+            Keyboard.current?.spaceKey.wasPressedThisFrame == true;
+        public static bool Up => Keyboard.current?.upArrowKey.wasPressedThisFrame == true ||
+            Gamepad.current?.dpad.up.wasPressedThisFrame == true || Gamepad.current?.leftStick.up.wasPressedThisFrame == true;
+        public static bool Down => Keyboard.current?.downArrowKey.wasPressedThisFrame == true ||
+            Gamepad.current?.dpad.down.wasPressedThisFrame == true || Gamepad.current?.leftStick.down.wasPressedThisFrame == true;
+        public static bool Left => Keyboard.current?.leftArrowKey.wasPressedThisFrame == true ||
+            Gamepad.current?.dpad.left.wasPressedThisFrame == true || Gamepad.current?.leftStick.left.wasPressedThisFrame == true;
+        public static bool Right => Keyboard.current?.rightArrowKey.wasPressedThisFrame == true ||
+            Gamepad.current?.dpad.right.wasPressedThisFrame == true || Gamepad.current?.leftStick.right.wasPressedThisFrame == true;
+    }
+
     /// <summary>
     /// Runtime UI owner (cLuxInputHandler's container switching): the shared pause of the world, the screen fade and
     /// the routing of keys to the open screen. The screens themselves live in <see cref="HplMenuScreen"/> (pause /
@@ -184,7 +203,7 @@ namespace RTXMnesia.Ui
             // An external input panel (dev_room's clip search) owns typing while gameplay keeps running.
             if (!IsPaused && _map.player != null && _map.player.UiInputBlocked &&
                 (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)) return;
-            if (keyboard != null && RouteKeys(keyboard)) return;
+            if (RouteKeys(keyboard)) return;
             // Port-specific graphics comparisons use the same configurable inputs as the other actions.
             if (!IsPaused && !IsTitleScreen)
             {
@@ -208,7 +227,8 @@ namespace RTXMnesia.Ui
         /// <summary>Esc, journal keys and Tab (LuxInputHandler.cpp UpdateGameInput / UpdateInventoryInput / UpdateJournalInput).</summary>
         bool RouteKeys(Keyboard keyboard)
         {
-            if (keyboard.escapeKey.wasPressedThisFrame)
+            if (keyboard?.escapeKey.wasPressedThisFrame == true || UiInput.Start ||
+                (IsPaused && UiInput.Back && !_menuScreen.WaitingForBinding))
             {
                 if (!IsPaused) Pause();
                 else if (JournalOpen) Journal.ExitPressed(false);

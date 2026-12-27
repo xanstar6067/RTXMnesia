@@ -309,15 +309,22 @@ namespace RTXMnesia.EditorDev
             HplKeyBindings.Reload();
             HplKeyBindings.Apply(Array.Empty<(string, string, string)>()); // loads the defaults
             check(HplKeyBindings.Get("Forward").primary == "Keyboard.W" && HplKeyBindings.Get("Interact").primary == "MouseButton.LeftMouse" &&
-                  HplKeyBindings.Get("CrosshairToggle").primary == "Keyboard.X" && HplKeyBindings.Get("Lean") == null &&
-                  HplKeyBindings.Actions.Count == 21, "18 HPL2 actions plus 3 graphics comparisons (no gamepad, no Lean)");
+                  HplKeyBindings.Get("CrosshairToggle").primary == "Keyboard.X" && HplKeyBindings.Get("Lean").secondary == "GamepadAxis.Axis 2.Negative" &&
+                  HplKeyBindings.Actions.Count == 22, "19 HPL2 actions plus 3 graphics comparisons");
             check(HplKeyBindings.Get("RayTracingToggle").primary == "Keyboard.C" &&
                   HplKeyBindings.Get("LightingToggle").primary == "Keyboard.L" &&
                   HplKeyBindings.Get("TexturesToggle").primary == "Keyboard.T", "graphics comparison defaults: C / L / T");
+            check(HplKeyBindings.Get("Right").secondary == "GamepadAxis.Axis 0.Positive" &&
+                  HplKeyBindings.Get("Interact").secondary == "GamepadButton.Button 5", "gamepad movement and interaction");
+            var oldSettings = new HplUserSettings();
+            JsonUtility.FromJsonOverwrite("{\"subtitles\":false}", oldSettings);
+            check(!oldSettings.subtitles && !oldSettings.effectSubtitles && oldSettings.deathHints &&
+                  !oldSettings.simpleFocusIcon && !oldSettings.invertGamepad && oldSettings.stickSensitivity == 1.5f,
+                  "missing profile options keep their defaults");
             var config = new HplKeyConfig();
             config.Begin();
-            check(!config.HasInvalidInputs && config.EntriesOf(0).Count() == 9 && config.EntriesOf(1).Count() == 4 && config.EntriesOf(2).Count() == 8,
-                  "key config: movement 9, actions 4, misc 8, nothing invalid");
+            check(!config.HasInvalidInputs && config.EntriesOf(0).Count() == 10 && config.EntriesOf(1).Count() == 4 && config.EntriesOf(2).Count() == 8,
+                  "key config: movement 10, actions 4, misc 8, nothing invalid");
             int jump = config.Entries.FindIndex(e => e.name == "Jump");
             int forward = config.Entries.FindIndex(e => e.name == "Forward");
             config.StartWaiting(jump, 0, 0);
@@ -325,7 +332,7 @@ namespace RTXMnesia.EditorDev
             check(config.HasInvalidInputs && config.Entries[jump].invalid[0] && config.Entries[forward].invalid[0], "W for jump too: both marked");
             config.StartWaiting(jump, 1, 0);
             config.Assign("Keyboard.W");
-            check(config.Entries[jump].inputs[1] == "", "an input the action already has is not taken again");
+            check(config.Entries[jump].inputs[1] == "GamepadButton.Button 0", "an input the action already has is not taken again");
             config.SetDefaults();
             check(!config.HasInvalidInputs && config.Entries[jump].inputs[0] == "Keyboard.Space", "defaults restore the inputs");
             config.StartWaiting(jump, 1, 0);

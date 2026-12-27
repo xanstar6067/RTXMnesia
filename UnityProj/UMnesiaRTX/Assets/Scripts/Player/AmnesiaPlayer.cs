@@ -32,14 +32,27 @@ namespace RTXMnesia.Player
         public struct HeldInput
         {
             public bool forward, backward, right, left, leanLeft, leanRight;
+            public Vector2 movement;
+            public float lean;
         }
 
-        [Tooltip("Read keyboard and mouse. Off: input comes from code (held keys, Move/Jump/Crouch/Run calls).")]
+        [Tooltip("Read keyboard, mouse and gamepad. Off: input comes from code (held keys, Move/Jump/Crouch/Run calls).")]
         public bool readDevices = true;
         [NonSerialized] public HeldInput held;
 
         [Header("User settings (defaults of cLuxInputHandler)")]
         public float mouseSensitivity = 1f;
+        public float stickSensitivity = 1.5f;
+        public bool invertGamepad;
+        bool _showDeathHints = true;
+        public bool ShowDeathHints
+        {
+            set
+            {
+                _showDeathHints = value;
+                if (Death != null) Death.ShowHint = value;
+            }
+        }
         public bool invertMouse;
         public bool smoothMouse = true;
 
@@ -377,7 +390,7 @@ namespace RTXMnesia.Player
             InsanityCollapseHelper = new PlayerInsanityCollapse(this, cfg);
             HudEffect = new PlayerHudEffect();
             Hurt = new PlayerHurt(this, cfg);
-            Death = new PlayerDeath(this, cfg);
+            Death = new PlayerDeath(this, cfg) { ShowHint = _showDeathHints };
             _headSpinDamageSpeed = cfg.GetFloat("Player_General", "HeadSpinDamageSpeed", 0f);
             _headSpinDeacc = cfg.GetFloat("Player_General", "HeadSpinDeacc", 0f);
             _autoKillYPos = cfg.GetFloat("Player_General", "AutoKillYPos", 0f);
@@ -505,7 +518,7 @@ namespace RTXMnesia.Player
             // keys only skip the death text; an inactive player gets no input at all.
             // Inputs are the configured ones (HplKeyBindings: default_user_keys.cfg / the key config screen); a mouse
             // button press does not count when it was the click that locked the mouse.
-            bool Pressed(string action) => Ui.HplKeyBindings.WasPressed(action) && (cursorWasLocked || !MouseBound(action));
+            bool Pressed(string action) => Ui.HplKeyBindings.WasPressed(action, cursorWasLocked);
             if (IsDead)
             {
                 held = default;
@@ -528,13 +541,13 @@ namespace RTXMnesia.Player
             }
 
             // Held inputs are applied in the next fixed step; presses are actions now (as cLuxInputHandler).
-            held.forward = Ui.HplKeyBindings.IsHeld("Forward");
-            held.backward = Ui.HplKeyBindings.IsHeld("Backward");
-            held.right = Ui.HplKeyBindings.IsHeld("Right");
-            held.left = Ui.HplKeyBindings.IsHeld("Left");
+            held = default;
+            held.movement = new Vector2(
+                Ui.HplKeyBindings.Strength("Right") - Ui.HplKeyBindings.Strength("Left"),
+                Ui.HplKeyBindings.Strength("Forward") - Ui.HplKeyBindings.Strength("Backward"));
             held.leanRight = Ui.HplKeyBindings.IsHeld("LeanRight");
             held.leanLeft = Ui.HplKeyBindings.IsHeld("LeanLeft");
-            PressedMove |= held.forward || held.backward || held.right || held.left;
+            PressedMove |= held.movement != Vector2.zero;
 
             bool run = Ui.HplKeyBindings.IsHeld("Run");
             if (run != PressingRun) Run(run);
@@ -553,6 +566,7 @@ namespace RTXMnesia.Player
             if (Pressed("Attack")) DoAction(PlayerAction.Attack, true);
             if (Ui.HplKeyBindings.WasReleased("Attack")) DoAction(PlayerAction.Attack, false);
 
+            Vector2 pixels = Vector2.zero;
             if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
             {
                 if (cursorWasLocked)
@@ -561,15 +575,9 @@ namespace RTXMnesia.Player
                     if (scroll > 0f) Scroll(1f);
                     if (scroll < 0f) Scroll(-1f);
                 }
-                UpdateMouseLook(mouse.delta.ReadValue(), Time.unscaledDeltaTime);
+                pixels = mouse.delta.ReadValue();
             }
-        }
-
-        static bool MouseBound(string action)
-        {
-            var a = Ui.HplKeyBindings.Get(action);
-            return a != null && (a.primary.StartsWith("MouseButton.", System.StringComparison.Ordinal) ||
-                                 a.secondary.StartsWith("MouseButton.", System.StringComparison.Ordinal));
+            UpdateLook(pixels, Time.unscaledDeltaTime);
         }
 
         public void SetUiInputBlocked(bool blocked)
@@ -612,6 +620,9 @@ namespace RTXMnesia.Player
 
             if (active)
             {
+                if (held.movement.y != 0) Move(CharDir.Forward, held.movement.y);
+                if (held.movement.x != 0) Move(CharDir.Right, held.movement.x);
+                if (held.lean != 0) Lean.SetLean(held.lean);
                 if (held.forward) Move(CharDir.Forward, 1f);
                 if (held.backward) Move(CharDir.Forward, -1f);
                 if (held.right) Move(CharDir.Right, 1f);
@@ -844,11 +855,39 @@ namespace RTXMnesia.Player
         /// (screen y grows upwards here, downwards in HPL2). The smoothing weights samples by 0.7^(age in 60 Hz
         /// steps) over 7 steps, as the original per engine step, so it behaves the same at any frame rate.
         /// </summary>
-        void UpdateMouseLook(Vector2 pixels, float frameTime)
+        void UpdateLook(Vector2 pixels, float frameTime)
         {
+            static Vector2 StickCurve(Vector2 axis) => new(
+                axis.x * Mathf.Sqrt(Mathf.Abs(axis.x)), axis.y * Mathf.Sqrt(Mathf.Abs(axis.y)));
+
             Vector2 rel = pixels * mouseSensitivity / (1.7f * Mathf.Max(1, Screen.height));
             Vector2 final = smoothMouse ? SmoothMouse(rel, frameTime) : rel;
             if (invertMouse) final.y = -final.y;
+            var pad = Gamepad.current;
+            Vector2 stick = pad != null ? pad.rightStick.ReadValue() : Vector2.zero;
+            if (pad != null)
+            {
+                float depth = pad.dpad.ReadValue().y * 8f;
+                if (RotateHeld)
+                {
+                    depth += stick.y * 6f;
+                    stick = StickCurve(pad.leftStick.ReadValue()) * (stickSensitivity / 1.25f);
+                    if (stick != Vector2.zero)
+                    {
+                        held.movement = Vector2.zero;
+                        Body.StopMovement();
+                    }
+                }
+                if (depth != 0) Scroll(depth * frameTime);
+            }
+            if (Ui.HplKeyBindings.IsHeld("Lean"))
+            {
+                if (Mathf.Abs(stick.x) > 0.05f) held.lean = stick.x;
+                else Lean?.AddLean(rel.x);
+                return;
+            }
+            if (invertGamepad) stick.y = -stick.y;
+            final += StickCurve(stick) * (stickSensitivity * frameTime);
             // cLuxPlayerCamDirEffects::AddAndGetYawAdd / AddAndGetPitchAdd (view sway at very low sanity).
             Vector2 look = CamDirEffects != null ? CamDirEffects.AddAndGetLookAdd(new Vector2(-final.x, final.y), frameTime * 60f) : new Vector2(-final.x, final.y);
             AddYaw(look.x);

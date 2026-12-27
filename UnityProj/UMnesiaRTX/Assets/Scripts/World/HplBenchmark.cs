@@ -297,7 +297,8 @@ namespace RTXMnesia.World
             // must remain smooth on displays faster than the 60 Hz world simulation.
             if (_playing) SceneTime = Mathf.Min((float)(Time.realtimeSinceStartupAsDouble - _sceneStartedAt),
                 HplBenchmarkRoute.All[SceneIndex].Duration);
-            bool held = Keyboard.current != null && Keyboard.current.escapeKey.isPressed;
+            bool held = Keyboard.current?.escapeKey.isPressed == true || Gamepad.current?.buttonEast.isPressed == true ||
+                Gamepad.current?.startButton.isPressed == true;
             UpdateCancellation(held, Application.isFocused, Time.unscaledDeltaTime);
             if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame) ToggleCounter();
             if (_playing && Time.realtimeSinceStartupAsDouble >= _nextCounterAt) UpdateCounter();

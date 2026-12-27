@@ -13,7 +13,7 @@ namespace RTXMnesia.ScriptApi
 
         protected void DisableDeathStartSound() => Player.Death.DisableStartSound();
 
-        protected void AddNote(string asNameAndTextEntry, string asImage) => HplGame.AddJournalEntry("Note", asNameAndTextEntry, asImage);
+        protected void AddNote(string asNameAndTextEntry, string asImage) => HplGame.AddJournalEntry("Note", asNameAndTextEntry, asImage, Map);
 
         protected void AddDiary(string asNameAndTextEntry, string asImage) => HplGame.AddJournalEntry("Diary", asNameAndTextEntry, asImage);
 
@@ -36,6 +36,12 @@ namespace RTXMnesia.ScriptApi
             {
                 ProgLog("High", "Completed Quest " + asName);
                 Map.AddCompletionAmount(Map.hud.Completion != null ? Map.hud.Completion.QuestValue : 0, 6f);
+                switch (asName)
+                {
+                    case "02Web": Save.HplAchievements.Unlock("Alchemist"); break;
+                    case "SewerFlooded": Save.HplAchievements.Unlock("Pipeworker"); break;
+                    case "21FindOrb": Save.HplAchievements.Unlock("Restorer"); break;
+                }
             }
         }
 

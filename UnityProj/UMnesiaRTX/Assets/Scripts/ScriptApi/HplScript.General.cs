@@ -146,7 +146,8 @@ namespace RTXMnesia.ScriptApi
 
         protected void SetSkyBoxColor(float afR, float afG, float afB, float afA) => Map.SetSkyBox(color: new Color(afR, afG, afB, afA));
 
-        protected void UnlockAchievement(string asName) => Debug.Log($"[Script] Achievement '{asName}'");
+        protected void UnlockAchievement(string asName) =>
+            Save.HplAchievements.Unlock(asName, HplDifficulty.HardMode && asName is ("Benefactor" or "Survivor" or "Sacrifice"));
 
         protected void SetFogActive(bool abActive) => Map.SetFog(active: abActive);
 

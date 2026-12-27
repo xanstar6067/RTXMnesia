@@ -28,7 +28,7 @@ namespace RTXMnesia.Ui
 
         static string Own(Translate t, string ru, string en) => t("RTXMnesiaOptions", en, ru);
 
-        public static bool IsCombo(MenuControl c) => c == MenuControl.Language || c >= MenuControl.Lighting && c <= MenuControl.Ssgi;
+        public static bool IsCombo(MenuControl c) => c == MenuControl.Language || c == MenuControl.FocusIconStyle || c >= MenuControl.Lighting && c <= MenuControl.Ssgi;
 
         /// <summary>DLSS is chosen and runs on this GPU: it replaces the anti-aliasing of the graphics tab.</summary>
         public static bool DlssOn(HplUserSettings s) => s.dlssMode != (int)HplDlssMode.Off && HplDlss.Available;
@@ -39,6 +39,11 @@ namespace RTXMnesia.Ui
             current = 0;
             switch (control)
             {
+                case MenuControl.FocusIconStyle:
+                    items.Add(new HplComboItem(t("OptionsMenu", "FocusIconStyleDefault", "Default")));
+                    items.Add(new HplComboItem(t("OptionsMenu", "FocusIconStyleSimple", "Simple")));
+                    current = s.simpleFocusIcon ? 1 : 0;
+                    break;
                 case MenuControl.Language:
                     foreach (string id in HplLanguage.Supported)
                     {
@@ -180,6 +185,7 @@ namespace RTXMnesia.Ui
         /// <summary>The label above a drop-down list.</summary>
         public static string Label(MenuControl control, Translate t) => control switch
         {
+            MenuControl.FocusIconStyle => t("OptionsMenu", "FocusIconStyle", "Focus icon style"),
             MenuControl.Language => t("OptionsMenu", "Language", "Language"),
             MenuControl.Lighting => Own(t, "Освещение", "Lighting"),
             MenuControl.HdrMode => "HDR",
@@ -236,6 +242,7 @@ namespace RTXMnesia.Ui
             switch (control)
             {
                 // s.lighting is the ray tracing switch, the list is the lighting set.
+                case MenuControl.FocusIconStyle: s.simpleFocusIcon = index == 1; break;
                 case MenuControl.Language: s.language = HplLanguage.Supported[index]; break;
                 case MenuControl.Lighting: s.lightingSet = index; break;
                 case MenuControl.Textures: s.textures = index; break;

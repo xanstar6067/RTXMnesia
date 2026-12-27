@@ -98,15 +98,15 @@ namespace RTXMnesia.Ui
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
             // cLuxInputHandler::UpdatePreMenuInput: Exit or UIPrimary → ButtonPressed.
-            if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
+            if (UiInput.Skip || keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
                 ButtonPressed();
             bool gui = GuiActive;
             if (!gui || _state != State.ShowSection && _state != State.FadeIn) return;
-            if (_section.hasGammaSettings && keyboard != null)
+            if (_section.hasGammaSettings)
             {
                 // Gamma_UIArrowPressed: left / right move the slider a step.
-                if (keyboard.leftArrowKey.wasPressedThisFrame) SetGammaSlider(_gammaSlider - 1);
-                if (keyboard.rightArrowKey.wasPressedThisFrame) SetGammaSlider(_gammaSlider + 1);
+                if (UiInput.Left) SetGammaSlider(_gammaSlider - 1);
+                if (UiInput.Right) SetGammaSlider(_gammaSlider + 1);
             }
             if (mouse == null) return;
             Vector2 p = VirtualPoint(mouse.position.ReadValue());

@@ -154,7 +154,11 @@ namespace RTXMnesia.Ui
             if (picked != null)
             {
                 _drag.texture = picked; _drag.color = new Color(1, 1, 1, alpha * 0.8f);
-                Place(_drag.rectTransform, new Rect(VirtualPoint(mousePosition) + _inventory.PickOffset, new Vector2(picked.width, picked.height)));
+                var size = new Vector2(picked.width, picked.height);
+                var origin = _inventory.Combining && _inventory.Selected >= 0
+                    ? SlotRect(_inventory.Selected).center - size * 0.5f
+                    : VirtualPoint(mousePosition) + _inventory.PickOffset;
+                Place(_drag.rectTransform, new Rect(origin, size));
             }
             _flash.color = _map.effects != null ? new Color(_map.effects.SanityGainFlash.Color.r, _map.effects.SanityGainFlash.Color.g, _map.effects.SanityGainFlash.Color.b, _map.effects.SanityGainFlash.Alpha) : Color.clear;
             _transitionShade.color = new Color(0, 0, 0, _map.GameUi != null && _map.GameUi.InventoryFromJournal ? 1 - alpha : 0);

@@ -109,12 +109,12 @@ namespace RTXMnesia.Ui
         public Choice UpdateInput()
         {
             var keys = Keyboard.current;
-            if (keys != null)
+            if (keys != null || Gamepad.current != null)
             {
-                if (keys.escapeKey.wasPressedThisFrame) return Choice.Back;
-                if (keys.tabKey.wasPressedThisFrame || keys.leftArrowKey.wasPressedThisFrame || keys.rightArrowKey.wasPressedThisFrame)
+                if (UiInput.Back || UiInput.Start || keys?.escapeKey.wasPressedThisFrame == true) return Choice.Back;
+                if (keys?.tabKey.wasPressedThisFrame == true || UiInput.Left || UiInput.Right)
                 { _selected = 1 - _selected; Draw(); }
-                if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)
+                if (UiInput.Accept || keys?.enterKey.wasPressedThisFrame == true || keys?.numpadEnterKey.wasPressedThisFrame == true)
                     return _selected == 0 ? Choice.Repeat : Choice.Back;
             }
             var mouse = Mouse.current;

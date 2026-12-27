@@ -11,8 +11,7 @@ namespace RTXMnesia.Ui
     /// The configurable actions of cLuxInputHandler (LuxInputHandler.cpp gvPlayerActions with mbConfigurable) and
     /// their two inputs, written as in default_user_keys.cfg: "Keyboard.W", "MouseButton.LeftMouse". Defaults come
     /// from default_user_keys.cfg (the map's keys config); the user's choice (the key config screen) is kept in
-    /// the profile (user_keys.json, as user_keys.cfg of HPL2), without a profile in PlayerPrefs. Gamepad inputs are not used (no gamepad support), and "Lean" (lean with the mouse while held,
-    /// left Alt in HPL2) is not ported, so it is not listed.
+    /// the profile (user_keys.json, as user_keys.cfg of HPL2), without a profile in PlayerPrefs. Gamepad controls use the numeric HPL2 mapping.
     /// </summary>
     public static class HplKeyBindings
     {
@@ -30,21 +29,22 @@ namespace RTXMnesia.Ui
         // The order of gvPlayerActions within each category, followed by the port's graphics comparisons.
         static readonly (string name, Category category, string primary, string secondary)[] Defaults =
         {
-            ("Forward", Category.Movement, "Keyboard.W", ""),
-            ("Backward", Category.Movement, "Keyboard.S", ""),
-            ("Right", Category.Movement, "Keyboard.D", ""),
-            ("Left", Category.Movement, "Keyboard.A", ""),
+            ("Forward", Category.Movement, "Keyboard.W", "GamepadAxis.Axis 1.Negative"),
+            ("Backward", Category.Movement, "Keyboard.S", "GamepadAxis.Axis 1.Positive"),
+            ("Right", Category.Movement, "Keyboard.D", "GamepadAxis.Axis 0.Positive"),
+            ("Left", Category.Movement, "Keyboard.A", "GamepadAxis.Axis 0.Negative"),
+            ("Lean", Category.Movement, "", "GamepadAxis.Axis 2.Negative"),
             ("LeanRight", Category.Movement, "Keyboard.E", ""),
             ("LeanLeft", Category.Movement, "Keyboard.Q", ""),
-            ("Run", Category.Movement, "Keyboard.LeftShift", ""),
-            ("Crouch", Category.Movement, "Keyboard.LeftControl", ""),
-            ("Jump", Category.Movement, "Keyboard.Space", ""),
-            ("Attack", Category.Actions, "MouseButton.RightMouse", ""),
-            ("Interact", Category.Actions, "MouseButton.LeftMouse", ""),
-            ("Rotate", Category.Actions, "Keyboard.R", ""),
-            ("Lantern", Category.Actions, "Keyboard.F", ""),
-            ("Inventory", Category.Misc, "Keyboard.Tab", ""),
-            ("Journal", Category.Misc, "Keyboard.J", ""),
+            ("Run", Category.Movement, "Keyboard.LeftShift", "GamepadAxis.Axis 2.Positive"),
+            ("Crouch", Category.Movement, "Keyboard.LeftControl", "GamepadButton.Button 1"),
+            ("Jump", Category.Movement, "Keyboard.Space", "GamepadButton.Button 0"),
+            ("Attack", Category.Actions, "MouseButton.RightMouse", "GamepadButton.Button 4"),
+            ("Interact", Category.Actions, "MouseButton.LeftMouse", "GamepadButton.Button 5"),
+            ("Rotate", Category.Actions, "Keyboard.R", "GamepadButton.Button 9"),
+            ("Lantern", Category.Actions, "Keyboard.F", "GamepadButton.Button 2"),
+            ("Inventory", Category.Misc, "Keyboard.Tab", "GamepadButton.Button 6"),
+            ("Journal", Category.Misc, "Keyboard.J", "GamepadButton.Button 3"),
             ("QuestLog", Category.Misc, "Keyboard.M", ""),
             ("RecentText", Category.Misc, "Keyboard.N", ""),
             ("CrosshairToggle", Category.Misc, "Keyboard.X", ""),
@@ -60,7 +60,7 @@ namespace RTXMnesia.Ui
         [Serializable]
         sealed class SavedBinding { public string name, primary, secondary; }
         [Serializable]
-        sealed class SavedBindings { public List<SavedBinding> actions = new(); }
+        sealed class SavedBindings { public bool includesGamepad; public List<SavedBinding> actions = new(); }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -93,7 +93,7 @@ namespace RTXMnesia.Ui
             return name != null && s_byName.TryGetValue(name, out var a) ? a : null;
         }
 
-        /// <summary>The default inputs of an action (default_user_keys.cfg, else the built-in table); gamepad inputs dropped.</summary>
+        /// <summary>The default inputs of an action (default_user_keys.cfg, else the built-in table).</summary>
         public static (string primary, string secondary) DefaultInputs(string name)
         {
             foreach (var d in Defaults)
@@ -104,6 +104,8 @@ namespace RTXMnesia.Ui
                 {
                     p = s_defaultsConfig.GetString(name, "Primary", p);
                     s = s_defaultsConfig.GetString(name, "Secondary", s);
+                    // The shipped non-SDL2 config has an extra separator for Right.
+                    if (s == "GamepadAxis..Axis 0.Positive") s = "GamepadAxis.Axis 0.Positive";
                 }
                 return (Usable(p) ? p : "", Usable(s) ? s : "");
             }
@@ -111,7 +113,8 @@ namespace RTXMnesia.Ui
         }
 
         static bool Usable(string input) => !string.IsNullOrEmpty(input) && (input.StartsWith("Keyboard.", StringComparison.Ordinal) ||
-                                                                              input.StartsWith("MouseButton.", StringComparison.Ordinal));
+                                                                              input.StartsWith("MouseButton.", StringComparison.Ordinal) ||
+                                                                              PadInputs.ContainsKey(input));
 
         static void Ensure()
         {
@@ -143,7 +146,8 @@ namespace RTXMnesia.Ui
                             if (b != null && b.name != null && s_byName.TryGetValue(b.name, out var a))
                             {
                                 a.primary = b.primary == "" || Usable(b.primary) ? b.primary ?? "" : a.primary;
-                                a.secondary = b.secondary == "" || Usable(b.secondary) ? b.secondary ?? "" : a.secondary;
+                                if (saved.includesGamepad || !string.IsNullOrEmpty(b.secondary))
+                                    a.secondary = b.secondary == "" || Usable(b.secondary) ? b.secondary ?? "" : a.secondary;
                             }
                 }
             }
@@ -160,7 +164,7 @@ namespace RTXMnesia.Ui
                     a.primary = primary ?? "";
                     a.secondary = secondary ?? "";
                 }
-            var saved = new SavedBindings();
+            var saved = new SavedBindings { includesGamepad = true };
             foreach (var a in s_actions) saved.actions.Add(new SavedBinding { name = a.name, primary = a.primary, secondary = a.secondary });
             if (!Save.HplProfiles.WriteJson(ProfileFile, saved))
             {
@@ -189,8 +193,45 @@ namespace RTXMnesia.Ui
         // ------------------------------------------------------------------ input state
 
         public static bool IsHeld(string action) => Check(action, c => c.isPressed, WheelHeld);
-        public static bool WasPressed(string action) => Check(action, c => c.wasPressedThisFrame, WheelPressed);
-        public static bool WasReleased(string action) => Check(action, c => c.wasReleasedThisFrame, _ => false);
+        public static bool WasPressed(string action, bool allowMouse = true) =>
+            allowMouse ? Check(action, c => c.wasPressedThisFrame, WheelPressed)
+                       : Check(action, c => c.device is not Mouse && c.wasPressedThisFrame, _ => false);
+        public static bool WasReleased(string action) => Check(action, c => c.wasReleasedThisFrame, _ => false) && !IsHeld(action);
+
+        public static float Strength(string action)
+        {
+            var a = Get(action);
+            return a == null ? 0f : Mathf.Max(Value(a.primary), Value(a.secondary));
+        }
+
+        static float Value(string input)
+        {
+            if (input is "MouseButton.WheelUp" or "MouseButton.WheelDown") return WheelPressed(input) ? 1f : 0f;
+            return Control(input)?.ReadValue() ?? 0f;
+        }
+
+        static readonly Dictionary<string, Func<Gamepad, ButtonControl>> PadInputs = new()
+        {
+            ["GamepadButton.Button 0"] = p => p.buttonSouth,
+            ["GamepadButton.Button 1"] = p => p.buttonEast,
+            ["GamepadButton.Button 2"] = p => p.buttonWest,
+            ["GamepadButton.Button 3"] = p => p.buttonNorth,
+            ["GamepadButton.Button 4"] = p => p.leftShoulder,
+            ["GamepadButton.Button 5"] = p => p.rightShoulder,
+            ["GamepadButton.Button 6"] = p => p.selectButton,
+            ["GamepadButton.Button 8"] = p => p.leftStickButton,
+            ["GamepadButton.Button 9"] = p => p.rightStickButton,
+            ["GamepadAxis.Axis 0.Negative"] = p => p.leftStick.left,
+            ["GamepadAxis.Axis 0.Positive"] = p => p.leftStick.right,
+            ["GamepadAxis.Axis 1.Negative"] = p => p.leftStick.up,
+            ["GamepadAxis.Axis 1.Positive"] = p => p.leftStick.down,
+            ["GamepadAxis.Axis 2.Positive"] = p => p.leftTrigger,
+            ["GamepadAxis.Axis 2.Negative"] = p => p.rightTrigger,
+            ["GamepadHat.Hat 0.Left"] = p => p.dpad.left,
+            ["GamepadHat.Hat 0.Right"] = p => p.dpad.right,
+            ["GamepadHat.Hat 0.Up"] = p => p.dpad.up,
+            ["GamepadHat.Hat 0.Down"] = p => p.dpad.down,
+        };
 
         static bool Check(string action, Func<ButtonControl, bool> test, Func<string, bool> wheel)
         {
@@ -241,7 +282,8 @@ namespace RTXMnesia.Ui
                     _ => null,
                 };
             }
-            return null;
+            var pad = Gamepad.current;
+            return pad != null && PadInputs.TryGetValue(input, out var resolve) ? resolve(pad) : null;
         }
 
         /// <summary>The input pressed this frame, in HPL2 notation (the key config's waiting input), else null.</summary>
@@ -264,6 +306,10 @@ namespace RTXMnesia.Ui
                 if (y > 0f) return "MouseButton.WheelUp";
                 if (y < 0f) return "MouseButton.WheelDown";
             }
+            var pad = Gamepad.current;
+            if (pad != null)
+                foreach (var binding in PadInputs)
+                    if (binding.Value(pad).wasPressedThisFrame) return binding.Key;
             return null;
         }
 

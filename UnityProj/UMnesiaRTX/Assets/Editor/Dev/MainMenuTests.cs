@@ -42,9 +42,10 @@ namespace RTXMnesia.EditorDev
                 var ui = root.AddComponent<HplGameUi>(); ui.Init(map, true);
                 Check(ui.IsTitleScreen && ui.IsPaused && !map.IsMenuPaused && Time.timeScale == 0.75f, "Title controller paused the decorative world / changed the clock");
                 Check(ui.Inventory == null && ui.Journal == null && map.player == null, "Title screen created gameplay systems / player");
-                Check(ui.Menu.ButtonCount == 5 && ui.Menu.ControlAt(0) == MenuControl.NewGame && ui.Menu.ControlAt(1) == MenuControl.Justine &&
-                      ui.Menu.ControlAt(2) == MenuControl.Options && ui.Menu.ControlAt(3) == MenuControl.ChangeProfile && ui.Menu.ControlAt(4) == MenuControl.Quit,
-                      "Title controls are not New Game / Justine / Options / Change profile / Exit");
+                Check(ui.Menu.ButtonCount == 6 && ui.Menu.ControlAt(0) == MenuControl.NewGame && ui.Menu.ControlAt(1) == MenuControl.Justine &&
+                      ui.Menu.ControlAt(2) == MenuControl.Options && ui.Menu.ControlAt(3) == MenuControl.ChangeProfile &&
+                      ui.Menu.ControlAt(4) == MenuControl.Achievements && ui.Menu.ControlAt(5) == MenuControl.Quit,
+                      "Title controls are not New Game / Justine / Options / Change profile / Achievements / Exit");
                 Check(!ui.Choose(MenuControl.Resume) && !ui.Choose(MenuControl.ReturnTitle), "Title exposes in-game actions");
                 HplGame.SetGlobalVar("title_cancel", "keep");
                 // cLuxMainMenu_StartGame: the mode window first (normal chosen), then the question.
@@ -68,8 +69,8 @@ namespace RTXMnesia.EditorDev
                 Directory.CreateDirectory(folder);
                 File.WriteAllText(Path.Combine(folder, "AutoSave_DanielsRoom_2026_10_17_1_2_3_0.sav"), "{}");
                 ui.Choose(MenuControl.Options); ui.Choose(MenuControl.Cancel); // back to the list: the save check runs again
-                Check(ui.Menu.ButtonCount == 7 && ui.Menu.ControlAt(0) == MenuControl.Continue && ui.Menu.ControlAt(1) == MenuControl.NewGame &&
-                      ui.Menu.ControlAt(2) == MenuControl.LoadGame, "Title with a save is not Continue / New Game / Load Game / Justine / Options / Change profile / Exit");
+                Check(ui.Menu.ButtonCount == 8 && ui.Menu.ControlAt(0) == MenuControl.Continue && ui.Menu.ControlAt(1) == MenuControl.NewGame &&
+                      ui.Menu.ControlAt(2) == MenuControl.LoadGame, "Title with a save does not start with Continue / New Game / Load Game");
                 Check(ui.Choose(MenuControl.Continue) && ui.PendingConfirmation == MenuControl.ConfirmContinue && !ui.IsTransitioning, "Continue bypassed its confirmation");
                 ui.Choose(MenuControl.Cancel);
                 Check(ui.Choose(MenuControl.LoadGame) && ui.Menu.ControlAt(0) == MenuControl.LoadSlot && !ui.IsTransitioning, "Load game did not list the save");
@@ -114,6 +115,22 @@ namespace RTXMnesia.EditorDev
                       "Select did not choose the profile");
                 Check(ui.Menu.ControlAt(0) == MenuControl.NewGame, "The title list did not come back after choosing");
                 Check(RTXMnesia.Save.HplSaveHandler.Folder(map.Campaign) == Path.Combine(profiles, "Второй", "Saves", "main"), "Saves are not in the profile");
+                HplAchievements.Unlock("Survivor", hardModeEnding: true);
+                HplAchievements.Unlock("Survivor");
+                HplAchievements.CheckNotes(false, 21);
+                Check(HplAchievements.Unlocked().SetEquals(new[] { "Survivor", "Masochist" }), "Ending or duplicate achievement handling failed");
+                HplAchievements.CheckNotes(true, 9);
+                Check(HplAchievements.Unlocked().Contains("MasterArchivist"), "Notes from both campaigns did not unlock Master Archivist");
+                Check(ui.Choose(MenuControl.Achievements), "Could not open achievements");
+                if (Resources.Load<TextAsset>("HplAchievements/Catalog") != null)
+                {
+                    Check(ui.Menu.IsDisabledAt(0) && !ui.Menu.IsDisabledAt(1), "First achievement page navigation is incorrect");
+                    Check(ui.Choose(MenuControl.AchievementNext) && ui.Choose(MenuControl.AchievementNext) && ui.Menu.IsDisabledAt(1),
+                          "Could not reach the last achievement page");
+                }
+                screen.Escape();
+                Check(ui.Menu.ControlAt(0) == MenuControl.NewGame && ui.Choose(MenuControl.Achievements) &&
+                      ui.Choose(MenuControl.AchievementBack), "Achievements did not return to the title menu");
                 // Per profile options: the second one turns subtitles off, the first keeps them.
                 ui.Choose(MenuControl.Options);
                 ui.DraftSettings.subtitles = false;
@@ -129,6 +146,7 @@ namespace RTXMnesia.EditorDev
                       "A second click on the selected row did not choose it");
                 Check(ui.Settings.subtitles && HplKeyBindings.Actions.First(a => a.name == "Lantern").primary == "Keyboard.F",
                       "The first profile did not keep its own options and keys");
+                Check(HplAchievements.Unlocked().Count == 0, "Achievements leaked into a different profile");
                 // Delete (cLuxMainMenu_Profile::PressDeleteProfile): the second, then the one in use.
                 ui.Choose(MenuControl.ChangeProfile);
                 screen.Extras.selectedProfile = 1;

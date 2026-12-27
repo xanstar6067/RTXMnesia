@@ -21,6 +21,8 @@ namespace RTXMnesia.Ui
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStartupLanguage() => s_startupLanguage = null;
+        public bool effectSubtitles, deathHints = true, simpleFocusIcon, invertGamepad;
+        public float stickSensitivity = 1.5f;
         public float mouseSensitivity = 1f, masterVolume = 1f;
         public bool invertMouse, smoothMouse = true, subtitles = true, hints = true, crosshair = true;
         /// <summary>Old screen flag, read only to migrate to <see cref="screenMode"/>.</summary>
@@ -136,6 +138,8 @@ namespace RTXMnesia.Ui
         [Serializable]
         sealed class ProfilePart
         {
+            public bool effectSubtitles, deathHints = true, simpleFocusIcon, invertGamepad;
+            public float stickSensitivity = 1.5f;
             public float mouseSensitivity = 1f;
             public bool invertMouse, smoothMouse = true, subtitles = true, hints = true, crosshair = true, commentary;
         }
@@ -148,6 +152,11 @@ namespace RTXMnesia.Ui
             var p = new ProfilePart();
             // A profile without the file (just created) starts with the defaults (default_user_settings.cfg).
             if (!HplProfiles.ReadJson(ProfileFile, p, out bool missing) && !missing) return;
+            effectSubtitles = p.effectSubtitles;
+            deathHints = p.deathHints;
+            simpleFocusIcon = p.simpleFocusIcon;
+            invertGamepad = p.invertGamepad;
+            stickSensitivity = p.stickSensitivity;
             mouseSensitivity = p.mouseSensitivity; invertMouse = p.invertMouse; smoothMouse = p.smoothMouse;
             subtitles = p.subtitles; hints = p.hints; crosshair = p.crosshair; commentary = p.commentary;
         }
@@ -166,19 +175,19 @@ namespace RTXMnesia.Ui
         }
 
         ProfilePart ProfileValues() => new() {
+            effectSubtitles = effectSubtitles, deathHints = deathHints, simpleFocusIcon = simpleFocusIcon,
+            invertGamepad = invertGamepad, stickSensitivity = stickSensitivity,
             mouseSensitivity = mouseSensitivity, invertMouse = invertMouse, smoothMouse = smoothMouse,
             subtitles = subtitles, hints = hints, crosshair = crosshair, commentary = commentary,
         };
 
-        void WriteProfile() => HplProfiles.WriteJson(ProfileFile, new ProfilePart {
-            mouseSensitivity = mouseSensitivity, invertMouse = invertMouse, smoothMouse = smoothMouse,
-            subtitles = subtitles, hints = hints, crosshair = crosshair, commentary = commentary,
-        });
+        void WriteProfile() => HplProfiles.WriteJson(ProfileFile, ProfileValues());
 
         public HplUserSettings Copy() => (HplUserSettings)MemberwiseClone();
 
         public void Validate()
         {
+            stickSensitivity = float.IsFinite(stickSensitivity) ? Mathf.Clamp(stickSensitivity, 0.5f, 3f) : 1.5f;
             bool supported = false;
             foreach (string id in HplLanguage.Supported) supported |= language == id;
             if (!supported) language = HplLanguage.Default;
@@ -240,10 +249,15 @@ namespace RTXMnesia.Ui
             Validate();
             if (map.player != null)
             {
+                map.player.stickSensitivity = stickSensitivity;
+                map.player.invertGamepad = invertGamepad;
+                map.player.ShowDeathHints = deathHints;
                 map.player.mouseSensitivity = mouseSensitivity;
                 map.player.invertMouse = invertMouse;
                 map.player.smoothMouse = smoothMouse;
             }
+            map.hud.showEffectSubtitles = effectSubtitles;
+            map.hud.simpleFocusIcon = simpleFocusIcon;
             map.hud.showSubtitles = subtitles;
             map.hud.showHints = hints;
             map.hud.showCrossHair = crosshair;

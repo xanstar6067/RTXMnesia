@@ -117,7 +117,7 @@ namespace RTXMnesia.Ui
                 // cLuxInputHandler::UpdateCreditsInput
                 var keyboard = Keyboard.current;
                 var mouse = Mouse.current;
-                if ((keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame || keyboard.tabKey.wasPressedThisFrame)) ||
+                if (UiInput.Skip || (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame || keyboard.tabKey.wasPressedThisFrame)) ||
                     (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)))
                     ExitPressed();
                 Step(timeStep);

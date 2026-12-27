@@ -254,7 +254,7 @@ namespace RTXMnesia.Player
         /// <summary>Time since the start, for the text wave.</summary>
         public float T { get; private set; }
         public string CurrentHintText { get; private set; } = "";
-        /// <summary>User setting Game ShowDeathHints (no option in this port's settings yet).</summary>
+        /// <summary>User setting Game ShowDeathHints.</summary>
         public bool ShowHint { get; set; } = true;
         public string HintCat { get; private set; } = "";
         public string HintEntry { get; private set; } = "";

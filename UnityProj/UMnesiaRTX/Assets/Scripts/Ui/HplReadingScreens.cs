@@ -143,13 +143,14 @@ namespace RTXMnesia.Ui
             Vector2 position = HplGameUi.PointerPosition;
             if (!_ui.IsClosing)
             {
-                if (keyboard != null)
+                if (keyboard != null || Gamepad.current != null)
                 {
-                    if (keyboard.leftArrowKey.wasPressedThisFrame) Inventory.Navigate(-1, 0);
-                    if (keyboard.rightArrowKey.wasPressedThisFrame) Inventory.Navigate(1, 0);
-                    if (keyboard.upArrowKey.wasPressedThisFrame) Inventory.Navigate(0, -1);
-                    if (keyboard.downArrowKey.wasPressedThisFrame) Inventory.Navigate(0, 1);
-                    if (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame) Inventory.UseSelected();
+                    if (UiInput.Left) Inventory.Navigate(-1, 0);
+                    if (UiInput.Right) Inventory.Navigate(1, 0);
+                    if (UiInput.Up) Inventory.Navigate(0, -1);
+                    if (UiInput.Down) Inventory.Navigate(0, 1);
+                    if (Gamepad.current?.buttonWest.wasPressedThisFrame == true) Inventory.ToggleCombine();
+                    else if (UiInput.Confirm) Inventory.UseSelected();
                 }
                 if (mouse != null)
                 {
@@ -177,13 +178,13 @@ namespace RTXMnesia.Ui
             Vector2 position = HplGameUi.PointerPosition;
             if (!_ui.IsClosing)
             {
-                if (keyboard != null)
+                if (keyboard != null || Gamepad.current != null)
                 {
-                    if (keyboard.upArrowKey.wasPressedThisFrame) Journal.Navigate(-1);
-                    if (keyboard.downArrowKey.wasPressedThisFrame) Journal.Navigate(1);
-                    if (keyboard.leftArrowKey.wasPressedThisFrame) Journal.TurnPage(-1);
-                    if (keyboard.rightArrowKey.wasPressedThisFrame) NextOrActivate(() => Journal.TurnPage(1));
-                    if (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)
+                    if (UiInput.Up) Journal.Navigate(-1);
+                    if (UiInput.Down) Journal.Navigate(1);
+                    if (UiInput.Left) Journal.TurnPage(-1);
+                    if (UiInput.Right) NextOrActivate(() => Journal.TurnPage(1));
+                    if (UiInput.Confirm)
                         NextOrActivate(() => Journal.View.Activate(Journal.Selected));
                 }
                 if (mouse != null)

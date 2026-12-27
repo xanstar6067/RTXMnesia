@@ -25,7 +25,8 @@ namespace RTXMnesia.Ui
         public HplKeyConfig KeyConfig => _keyConfig;
         public bool ShowingKeyConfig => _keyConfig != null;
         /// <summary>A key config slot waits for an input, or a profile name is typed: the keys go there, not to the game UI.</summary>
-        public bool CapturingInput => _keyConfig != null && _keyConfig.IsWaiting || EnteringName && !ConfirmingQuit;
+        public bool WaitingForBinding => _keyConfig != null && _keyConfig.IsWaiting;
+        public bool CapturingInput => WaitingForBinding || EnteringName && !ConfirmingQuit;
         /// <summary>The profile window (cLuxMainMenu_Profile) is open.</summary>
         public bool ShowingProfiles => _extras.profiles != null;
         /// <summary>The enter name window of the profiles is open.</summary>
@@ -96,6 +97,9 @@ namespace RTXMnesia.Ui
             _extras.profiles = null;
             _extras.startGame = false;
             _extras.hdrCalibration = false;
+            _extras.achievementPage = -1;
+            _extras.achievementCatalog = null;
+            _extras.unlockedAchievements = null;
             _extras.message = null;
             _scroll = 0;
             _dragScroll = false;
@@ -105,6 +109,11 @@ namespace RTXMnesia.Ui
         /// <summary>cLuxMainMenu::ExitPressed: closes a window, or the menu itself in game.</summary>
         public void Escape()
         {
+            if (_extras.achievementPage >= 0)
+            {
+                CloseAchievements();
+                return;
+            }
             // An open drop-down list closes first (cWidgetComboBox loses focus).
             if (_combo != null)
             {
@@ -174,6 +183,21 @@ namespace RTXMnesia.Ui
             Refresh();
         }
 
+        void OpenAchievements()
+        {
+            Reset();
+            _extras.achievementCatalog = HplAchievementCatalog.Load();
+            _extras.unlockedAchievements = HplAchievements.Unlocked();
+            _extras.achievementPage = 0;
+            _focus = MenuControl.AchievementBack;
+        }
+
+        void CloseAchievements()
+        {
+            _focus = MenuControl.Achievements;
+            Show();
+        }
+
         public void Update(Keyboard keyboard)
         {
             // Keep the UI cursor available even if the editor or a focus transition relocks it.
@@ -198,20 +222,32 @@ namespace RTXMnesia.Ui
                 UpdateCombo(mouse, keyboard);
                 return;
             }
-            if (EnteringName && !ConfirmingQuit) Type(keyboard);
+            if (EnteringName && !ConfirmingQuit)
+            {
+                Type(keyboard);
+                if (!EnteringName || ConfirmingQuit) return;
+            }
             if (mouse != null && ShowingOptions && !ShowingKeyConfig) DragSlider(mouse);
             if (mouse != null && ShowingOptions && !ShowingKeyConfig && !_extras.hdrCalibration && !ConfirmingQuit) WheelScroll(mouse);
             int hovered = mouse != null ? _menu.HitTest(mouse.position.ReadValue()) : -1;
             if (mouse != null && mouse.delta.ReadValue().sqrMagnitude > 0f && hovered >= 0) _selected = hovered;
-            if (keyboard != null)
+            if (keyboard != null || Gamepad.current != null)
             {
                 int before = _selected;
-                if (keyboard.upArrowKey.wasPressedThisFrame) _selected = NextEnabled(_selected, -1);
-                if (keyboard.downArrowKey.wasPressedThisFrame) _selected = NextEnabled(_selected, 1);
-                if (keyboard.tabKey.wasPressedThisFrame) _selected = NextEnabled(_selected, keyboard.shiftKey.isPressed ? -1 : 1);
+                if (UiInput.Up) _selected = NextEnabled(_selected, -1);
+                if (UiInput.Down) _selected = NextEnabled(_selected, 1);
+                if (keyboard?.tabKey.wasPressedThisFrame == true) _selected = NextEnabled(_selected, keyboard.shiftKey.isPressed ? -1 : 1);
                 if (_selected != before) ScrollToSelected();
-                if (ShowingOptions && keyboard.leftArrowKey.wasPressedThisFrame) AdjustSelected(-1);
-                if (ShowingOptions && keyboard.rightArrowKey.wasPressedThisFrame) AdjustSelected(1);
+                if (_extras.achievementPage >= 0)
+                {
+                    if (UiInput.Left) Choose(MenuControl.AchievementPrevious);
+                    if (UiInput.Right) Choose(MenuControl.AchievementNext);
+                }
+                else if (ShowingOptions)
+                {
+                    if (UiInput.Left) AdjustSelected(-1);
+                    if (UiInput.Right) AdjustSelected(1);
+                }
                 // Within the button count of the window (the key config rows change with the category).
                 if (_selected >= _menu.ButtonCount) _selected = 0;
             }
@@ -219,8 +255,11 @@ namespace RTXMnesia.Ui
 
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && hovered >= 0) Activate(hovered);
             // The name text box takes Enter (create) and Space (a character) itself.
-            else if (EnteringName && !ConfirmingQuit) { }
-            else if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
+            else if (EnteringName && !ConfirmingQuit)
+            {
+                if (UiInput.Accept) Activate(_selected);
+            }
+            else if (UiInput.Confirm)
                 Activate(_selected);
         }
 
@@ -405,16 +444,16 @@ namespace RTXMnesia.Ui
                     return;
                 }
             }
-            if (keyboard != null)
+            if (keyboard != null || Gamepad.current != null)
             {
-                int move = keyboard.upArrowKey.wasPressedThisFrame ? -1 : keyboard.downArrowKey.wasPressedThisFrame ? 1 : 0;
+                int move = UiInput.Up ? -1 : UiInput.Down ? 1 : 0;
                 if (move != 0)
                 {
                     _combo.hover = HplGraphicsOptions.Step(items, _combo.hover, move);
                     if (_combo.hover < _combo.first) _combo.first = _combo.hover;
                     if (_combo.hover >= _combo.first + shown) _combo.first = _combo.hover - shown + 1;
                 }
-                if (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame) PickComboItem(_combo.hover);
+                if (UiInput.Confirm) PickComboItem(_combo.hover);
             }
             Refresh();
         }
@@ -479,6 +518,7 @@ namespace RTXMnesia.Ui
             {
                 float value = _menu.SliderValue(_dragSlider.Value, mouse.position.ReadValue());
                 if (_dragSlider == MenuControl.VolumeSlider) DraftSettings.masterVolume = Mathf.Round(value * 100) / 100f;
+                else if (_dragSlider == MenuControl.StickSlider) DraftSettings.stickSensitivity = 0.5f + Mathf.Round(value * 50) * 0.05f;
                 else if (_dragSlider == MenuControl.GlintSlider) DraftSettings.rtGlintSuppression = Mathf.RoundToInt(value * 100);
                 else if (_dragSlider == MenuControl.GammaSlider)
                     DraftSettings.gamma = Mathf.Round((HplUserSettings.MinGamma + value * (HplUserSettings.MaxGamma - HplUserSettings.MinGamma)) * 20f) / 20f;
@@ -552,6 +592,7 @@ namespace RTXMnesia.Ui
             }
             else if (control >= MenuControl.Subtitles && control <= MenuControl.SmoothMouse ||
                      control == MenuControl.GammaLess || control == MenuControl.GammaMore || control == MenuControl.Commentary || control == MenuControl.DebugPanel || control == MenuControl.ShowFps ||
+                     control is MenuControl.EffectSubtitles or MenuControl.DeathHints or MenuControl.InvertGamepad or MenuControl.StickLess or MenuControl.StickMore ||
                      control is MenuControl.Bloom or MenuControl.ImageTrail or MenuControl.RadialBlur or MenuControl.RtEnabled or MenuControl.RtReflectHands or MenuControl.GlintLess or MenuControl.GlintMore or MenuControl.SoftShadows or MenuControl.ContactShadows or MenuControl.LanternShadow or MenuControl.ShadowCache or MenuControl.VisibleDarkness ||
                      control >= MenuControl.HdrPeakLess && control <= MenuControl.HdrDefaults) Activate(_selected, direction);
         }
@@ -571,6 +612,16 @@ namespace RTXMnesia.Ui
                     break;
                 case MenuControl.Resume: _ui.BeginClose(); break;
                 case MenuControl.Options: OpenOptions(); break;
+                case MenuControl.Achievements: OpenAchievements(); break;
+                case MenuControl.AchievementPrevious:
+                    if (--_extras.achievementPage == 0) _focus = MenuControl.AchievementNext;
+                    break;
+                case MenuControl.AchievementNext:
+                    if (++_extras.achievementPage + 1 >= Mathf.CeilToInt(
+                        _extras.achievementCatalog.entries.Length / (float)HplPauseMenu.AchievementsPerPage))
+                        _focus = MenuControl.AchievementPrevious;
+                    break;
+                case MenuControl.AchievementBack: CloseAchievements(); break;
                 // The main campaign asks for the mode first (cLuxMainMenu_StartGame); Justine has no hard mode.
                 case MenuControl.NewGame when _ui.IsTitleScreen && !_map.Campaign.IsJustine:
                     OpenStartGame();
@@ -672,13 +723,13 @@ namespace RTXMnesia.Ui
                     _extras.message = null;
                     _selected = 0;
                     break;
-                case MenuControl.ConfirmReturnTitle: LoadScene(_map.Campaign.MenuScene, false); break;
+                case MenuControl.ConfirmReturnTitle: ReturnToTitle(); break;
                 // eLuxMainMenuExit_ContinueGame → cLuxSaveHandler::AutoLoad: the newest save.
                 case MenuControl.ConfirmContinue: LoadSave(HplSaveHandler.GetNewestSaveFile(_map.Campaign)); break;
                 // cLuxMainMenu::QuitAndSave: save before returning to the title screen.
                 case MenuControl.ConfirmExitAndSave:
                     if (HplSaveHandler.AutoSave(_map) == null) { Show(); break; }
-                    LoadScene(_map.Campaign.MenuScene, false);
+                    ReturnToTitle();
                     break;
                 case MenuControl.LoadGame: OpenLoadGame(); break;
                 case MenuControl.LoadSlot:
@@ -771,6 +822,14 @@ namespace RTXMnesia.Ui
                     _selected = 0;
                     break;
                 case MenuControl.HdrCalibrationClose: CloseHdrCalibration(); break;
+                case MenuControl.EffectSubtitles: DraftSettings.effectSubtitles = !DraftSettings.effectSubtitles; break;
+                case MenuControl.DeathHints: DraftSettings.deathHints = !DraftSettings.deathHints; break;
+                case MenuControl.InvertGamepad: DraftSettings.invertGamepad = !DraftSettings.invertGamepad; break;
+                case MenuControl.StickLess:
+                case MenuControl.StickMore:
+                    int delta = control == MenuControl.StickLess ? less : more;
+                    DraftSettings.stickSensitivity = Mathf.Clamp(DraftSettings.stickSensitivity + delta * 0.05f, 0.5f, 3f);
+                    break;
                 case MenuControl.Subtitles: DraftSettings.subtitles = !DraftSettings.subtitles; break;
                 case MenuControl.Hints: DraftSettings.hints = !DraftSettings.hints; break;
                 case MenuControl.Crosshair: DraftSettings.crosshair = !DraftSettings.crosshair; break;
@@ -852,6 +911,17 @@ namespace RTXMnesia.Ui
         void LoadScene(string path, bool newGame)
         {
             if (!_ui.BeginSceneLoad(path, newGame)) Show();
+        }
+
+        void ReturnToTitle()
+        {
+            if (!_ui.BeginSceneLoad(_map.Campaign.MenuScene, false))
+            {
+                Show();
+                return;
+            }
+            if (!_map.Campaign.IsJustine && _map.MapName is ("00_rainy_hall" or "01_old_archives"))
+                HplAchievements.Unlock("NOPE");
         }
 
         /// <summary>

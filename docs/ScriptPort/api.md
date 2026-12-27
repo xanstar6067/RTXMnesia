@@ -172,7 +172,7 @@
 | `SetEnemyDisableTriggers` | 6 | ✓ | `void SetEnemyDisableTriggers(string &in asName, bool abX)` |
 | `PlayPropAnimation` | 6 | ✓ | `void PlayPropAnimation(string &in asProp, string &in asAnimation, float afFadeTime, bool abLoop, string &in asCallback)` |
 | `GetPlayerSpeed` | 6 | ✓ | `float GetPlayerSpeed()` |
-| `UnlockAchievement` | 5 | — | `void UnlockAchievement(string &in asName)` |
+| `UnlockAchievement` | 5 | ✓ | `void UnlockAchievement(string &in asName)` |
 | `StopPropMovement` | 5 | ✓ | `void StopPropMovement(string &in asName)` |
 | `StopAllEffectVoices` | 5 | ✓ | `void StopAllEffectVoices(float afFadeOutTime)` |
 | `SetLightFlickerActive` | 5 | ✓ | `void SetLightFlickerActive(string& asLightName, bool abActive)` |

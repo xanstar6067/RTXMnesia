@@ -71,11 +71,17 @@ namespace RTXMnesia.ScriptApi
         public static JournalEntry LastReadEntry;
         public static bool ShowJournalOnDiaryPickup = true;
 
-        public static JournalEntry AddJournalEntry(string type, string textEntry, string image)
+        public static JournalEntry AddJournalEntry(string type, string textEntry, string image, HplMap map = null)
         {
             int number = type == "Diary" ? JournalEntries.FindAll(e => e.type == type && e.textEntry == textEntry).Count + 1 : 0;
             var entry = new JournalEntry { type = type, textEntry = textEntry, image = image, number = number };
             JournalEntries.Add(entry);
+            if (type == "Note" && map != null)
+            {
+                int count = 0;
+                foreach (var note in JournalEntries) if (note.type == "Note") count++;
+                Save.HplAchievements.CheckNotes(map.Campaign.IsJustine, count);
+            }
             return entry;
         }
         public static int Coins;
@@ -117,6 +123,7 @@ namespace RTXMnesia.ScriptApi
                 string collected = GetGlobalVar("TinderboxesCollected");
                 int n = collected != "" ? Hpl.HplMath.Atoi(collected) + 1 : 0; // kept: the first one stays at 0
                 SetGlobalVar("TinderboxesCollected", Hpl.HplMath.ToString(n));
+                if (n >= 150) Save.HplAchievements.Unlock("Illuminatus");
             }
 
             if (HasCount(type))
@@ -137,6 +144,7 @@ namespace RTXMnesia.ScriptApi
 
             image ??= "";
             var item = new Item { name = name, type = type, subType = subType, image = image.StartsWith("graphics/", StringComparison.OrdinalIgnoreCase) ? image : "graphics/item/" + image, amount = amount, val = val, extraVal = extraVal };
+            if (val == "L02_Shipment") Save.HplAchievements.Unlock("StillAlive");
 
             bool consumed = false;
             switch (type)
@@ -151,7 +159,7 @@ namespace RTXMnesia.ScriptApi
                     consumed = true;
                     break;
                 case "Note":
-                    var note = AddJournalEntry("Note", val, item.image);
+                    var note = AddJournalEntry("Note", val, item.image, map);
                     HplLog.Info("ProgLog: Picked up note " + val);
                     if (amount > 0) map.GameUi?.OpenJournalEntry(note, amount >= 2, true);
                     map.AddCompletionAmount(hud.Completion != null ? hud.Completion.NoteValue : 0);

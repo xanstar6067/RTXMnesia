@@ -46,6 +46,7 @@ namespace RTXMnesia.Importer
                 foreach (string file in Directory.EnumerateFiles(Path.Combine(AmnesiaPaths.SourceRoot, directory), "*", SearchOption.AllDirectories))
                     if (Path.GetExtension(file).ToLowerInvariant() is ".tga" or ".dds" or ".png" or ".jpg") Image(file);
             Image(index.Find("gui/default/gui_def_pointer_normal.tga"));
+            Image(index.Find("graphics/hud/hud_crosshair_active.tga"));
             foreach (string file in Directory.EnumerateFiles(Path.Combine(AmnesiaPaths.SourceRoot, "entities"), "*.ent", SearchOption.AllDirectories))
             {
                 var doc = new XmlDocument();

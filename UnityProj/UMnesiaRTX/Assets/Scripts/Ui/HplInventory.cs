@@ -35,13 +35,13 @@ namespace RTXMnesia.Ui
 
         public void Open()
         {
-            Picked = null;
+            ClearPick();
             _lastClicked = null;
             DismissMessage();
             if (_map.player?.States?.CurrentType == PlayerStateType.UseItem) _map.player.States.ChangeState(PlayerStateType.Normal);
             View.SetVisible(true);
         }
-        public void Close() { Picked = null; View.SetVisible(false); }
+        public void Close() { ClearPick(); View.SetVisible(false); }
         public void Select(int index) => Selected = index;
         public void Navigate(int x, int y)
         {
@@ -50,7 +50,7 @@ namespace RTXMnesia.Ui
         }
         public void Tick(float dt)
         {
-            if (Picked != null && !HplGame.Items.Contains(Picked)) Picked = null;
+            if (Picked != null && !HplGame.Items.Contains(Picked)) ClearPick();
             if (_map.effects != null && _map.effects.SanityGainFlash.Active) _map.effects.SanityGainFlash.Update(dt);
         }
         public void SetMessage(string text, float time)
@@ -58,7 +58,7 @@ namespace RTXMnesia.Ui
             Message = text ?? "";
             // Original Update leaves mfMessageTextLife unchanged: every popup waits for dismissal,
             // even when the script passes a positive lifetime. Keep the API parameter for script parity.
-            Picked = null;
+            ClearPick();
         }
         public void DismissMessage() => Message = "";
         public void PointerDown(int index, Vector2 position)
@@ -70,13 +70,14 @@ namespace RTXMnesia.Ui
             double now = Time.realtimeSinceStartupAsDouble;
             if (_lastClicked == item && now - _lastClick <= 0.3)
             {
-                Picked = null;
+                ClearPick();
                 _lastClicked = null;
                 Use(item);
                 return;
             }
             _lastClick = now;
             _lastClicked = item;
+            Combining = false;
             Picked = item;
             var texture = Icon(item);
             Vector2 size = texture != null ? new Vector2(texture.width, texture.height) : Vector2.one * 64;
@@ -85,15 +86,36 @@ namespace RTXMnesia.Ui
         public void PointerUp(int index)
         {
             var picked = Picked;
-            Picked = null;
+            ClearPick();
             if (picked == null || !HplGame.Items.Contains(picked)) return;
             var target = ItemAt(index);
             if (target != null && target != picked) Combine(target, picked);
             else if (index == Oil && picked.type == "LampOil") Use(picked);
         }
+        public bool Combining { get; private set; }
+
+        void ClearPick()
+        {
+            Picked = null;
+            Combining = false;
+        }
+
+        public void ToggleCombine()
+        {
+            if (MessageActive) { DismissMessage(); return; }
+            if (Combining)
+            {
+                PointerUp(Selected);
+                return;
+            }
+            Picked = ItemAt(Selected);
+            Combining = Picked != null;
+        }
+
         public void UseSelected()
         {
             if (MessageActive) DismissMessage();
+            else if (Combining) PointerUp(Selected);
             else if (Selected == Journal) _map.GameUi?.OpenJournal(fromInventory: true);
             else Use(ItemAt(Selected));
         }

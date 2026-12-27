@@ -297,8 +297,11 @@ namespace RTXMnesia.Ui
                 Note(T("OptionsMenu", "ReqRestart", "Restart required"));
             }
             ScrollToggle(T("OptionsMenu", "ShowSubtitles", "Субтитры"), settings.subtitles, MenuControl.Subtitles);
+            ScrollToggle(T("OptionsMenu", "ShowEffectSubtitles", "Effect subtitles"), settings.effectSubtitles, MenuControl.EffectSubtitles);
+            ScrollToggle(T("OptionsMenu", "ShowDeathHints", "Death hints"), settings.deathHints, MenuControl.DeathHints);
             ScrollToggle(T("OptionsMenu", "ShowHints", "Подсказки"), settings.hints, MenuControl.Hints);
             ScrollToggle(T("OptionsMenu", "ShowCrosshair", "Прицел"), settings.crosshair, MenuControl.Crosshair);
+            ScrollCombo(MenuControl.FocusIconStyle, settings);
             ScrollToggle(OwnText("Счётчик FPS", "FPS counter"), settings.showFps, MenuControl.ShowFps);
             ScrollToggle(OwnText("включить панель отладки", "Enable debug panel"), settings.debugPanel, MenuControl.DebugPanel);
             ScrollToggle(OwnText("Темнота по видимому свету", "Darkness based on visible light"), settings.visibleDarkness, MenuControl.VisibleDarkness, settings.lightingSet != 1);
@@ -440,6 +443,9 @@ namespace RTXMnesia.Ui
             ScrollAdjust(T("OptionsMenu", "MouseSensitivity", "Чувствительность мыши"), settings.mouseSensitivity.ToString("0.0", CultureInfo.InvariantCulture),
                 (settings.mouseSensitivity - 0.2f) / 4.8f, MenuControl.SensitivityLess, MenuControl.SensitivityMore, MenuControl.SensitivitySlider);
             // cLuxMainMenu_Options: the key config button under the input settings.
+            ScrollToggle(T("OptionsMenu", "InvertGamepadLook", "Invert right stick"), settings.invertGamepad, MenuControl.InvertGamepad);
+            ScrollAdjust(T("OptionsMenu", "GamepadLookSensitivity", "Stick sensitivity"), settings.stickSensitivity.ToString("0.00", CultureInfo.InvariantCulture),
+                (settings.stickSensitivity - 0.5f) / 2.5f, MenuControl.StickLess, MenuControl.StickMore, MenuControl.StickSlider);
             ScrollButton(T("OptionsMenu", "KeyConfigButton", "Конфигурация клавиш"), MenuControl.KeyConfig);
         }
 
@@ -564,7 +570,7 @@ namespace RTXMnesia.Ui
                     Draw(_guiText, label, new Vector2(rect.center.x, rect.y), size, color, HplFontAlign.Center);
                     if (index == _selected) selectedEntry = i;
                 }
-                y += 16 + 10;
+                y += keys.Category == 0 ? 24 : 26;
             }
             string tip = selectedEntry >= 0 ? T("Actions", keys.Entries[selectedEntry].name + "Tooltip", "") : "";
 

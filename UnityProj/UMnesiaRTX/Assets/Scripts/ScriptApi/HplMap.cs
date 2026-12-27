@@ -581,6 +581,8 @@ namespace RTXMnesia.ScriptApi
             sound.Music.OnMapEnter();
             if (arrival.Effects != null) effects.ApplyCarry(arrival.Effects);
             if (player != null && arrival.Player != null) player.ApplyCarry(arrival.Player);
+            if (arrival.FromMap == "08_cellar_maze" && MapName == "09_back_hall") Save.HplAchievements.Unlock("EscapeArtist");
+            if (arrival.FromMap == "14_elevator" && MapName == "15_prison_south") Save.HplAchievements.Unlock("Descendant");
             // HARDMODE (cLuxMapHandler::CheckMapChange): full sanity on the way into the inner sanctum.
             if (player != null && HplDifficulty.HardMode && arrival.FromMap == "27_torture_chancel_redux" && MapName == "28_inner_sanctum")
                 player.AddSanity(100f, true);
