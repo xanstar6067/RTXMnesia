@@ -197,6 +197,7 @@ namespace RTXMnesia.Importer
             ForEach(contents.Child("StaticObjects"), "StaticObject", e => PlaceStatic(e, statics));
             HplMapFixes.AlignCisternWalls(_mapRelative, statics, AddGenerated, AddGenerated, _log);
             HplMapFixes.PreserveCisternColumnProfiles(_mapRelative, statics, AddGenerated, _log);
+            HplMapFixes.JoinTranseptWallBases(_mapRelative, statics, AddGenerated, _log);
             ForEach(contents.Child("Primitives"), "Plane", e => BuildPlane(e, primitives));
             ForEach(contents.Child("Decals"), "Decal", e => BuildDecal(e, decals));
             foreach (var e in contents.Child("Entities").Children())
@@ -487,11 +488,12 @@ namespace RTXMnesia.Importer
 
         void BuildPlane(XmlElement e, Transform parent)
         {
-            var mesh = PlaneMesh(e);
+            var rotation = HplMapFixes.PlaneRotation(_mapRelative, e.Int("ID"), e.Vec3("Rotation"));
+            var mesh = PlaneMesh(e, rotation);
             if (mesh == null) return;
             var go = new GameObject(e.Str("Name"));
             go.transform.SetParent(parent, false);
-            go.transform.SetLocalPositionAndRotation(HplSpace.Position(e.Vec3("WorldPos")), HplSpace.Rotation(e.Vec3("Rotation")));
+            go.transform.SetLocalPositionAndRotation(HplSpace.Position(e.Vec3("WorldPos")), HplSpace.Rotation(rotation));
             go.transform.localScale = e.Vec3("Scale", Vector3.one);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
@@ -504,7 +506,7 @@ namespace RTXMnesia.Importer
         }
 
         /// <summary>Port of MeshCreator::CreatePlane: an axis-aligned quad between two corners, UVs per corner.</summary>
-        Mesh PlaneMesh(XmlElement e)
+        Mesh PlaneMesh(XmlElement e, Vector3 rotation)
         {
             Vector3 c1 = e.Vec3("StartCorner"), c2 = e.Vec3("EndCorner");
             Vector3 diff = c2 - c1;
@@ -543,13 +545,20 @@ namespace RTXMnesia.Importer
             var vertices = new Vector3[4];
             var uvs = new Vector2[4];
             var normals = new Vector3[4];
-            var uvOffset = HplMapFixes.PlaneUvOffset(_mapRelative, e.Int("ID"), e.Str("Name"), _log);
+            int id = e.Int("ID");
+            var uvOffset = HplMapFixes.PlaneUvOffset(_mapRelative, id, e.Str("Name"), _log);
+            bool alignPaving = HplMapFixes.AlignTranseptPaving(_mapRelative, id);
+            var planeToMap = Matrix4x4.TRS(HplSpace.Position(e.Vec3("WorldPos")), HplSpace.Rotation(rotation),
+                e.Vec3("Scale", Vector3.one));
             for (int i = 0; i < 4; i++)
             {
                 vertices[i] = HplSpace.Position(coords[i] - first);
-                uvs[i] = HplSpace.Uv(e.Vec2($"Corner{i + 1}UV")) + uvOffset;
+                var world = HplSpace.Position(planeToMap.MultiplyPoint3x4(vertices[i]));
+                uvs[i] = alignPaving ? HplSpace.Uv(new Vector2(world.x, world.z) * 0.5f) :
+                    HplSpace.Uv(e.Vec2($"Corner{i + 1}UV")) + uvOffset;
                 normals[i] = Vector3.up; // HPL2 always uses (0, 1, 0); planes in maps lie in XZ and are rotated.
             }
+            if (alignPaving) _log.Info($"Map fix: aligned cobbled paving {e.Str("Name")} (ID {id})");
             var mesh = new Mesh { name = e.Str("Name"), vertices = vertices, uv = uvs, normals = normals };
             mesh.triangles = new[] { 0, 1, 2, 2, 3, 0 };
             mesh.RecalculateTangents();

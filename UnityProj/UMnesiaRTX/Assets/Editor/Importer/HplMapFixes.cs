@@ -35,6 +35,95 @@ namespace RTXMnesia.Importer
             return new Vector2(0.5f, 0f);
         }
 
+        public static bool AlignTranseptPaving(string map, int id) =>
+            id is (>= 266 and <= 270) or 288 or 289 or 2252 or 2970 && IsMap(map, Transept);
+
+        public static Vector3 PlaneRotation(string map, int id, Vector3 authored)
+        {
+            if (!AlignTranseptPaving(map, id)) return authored;
+            // These nine world-aligned quads have nearly cardinal rotations. The small errors
+            // accumulate over the length of each quad and expose the edge between neighbors.
+            return new Vector3(0f, id is 2252 or 2970 ? Mathf.PI : Mathf.PI / 2f, 0f);
+        }
+
+        public static void JoinTranseptWallBases(string map, Transform statics, Func<Mesh, Mesh> add, ImportLog log)
+        {
+            if (!IsMap(map, Transept)) return;
+            const string wall = "church_wallchurch_window_";
+            var ends = new List<(MeshFilter filter, (Vector3 local, Vector3 world)[] vertices)>();
+            foreach (Transform root in statics)
+            {
+                if (!root.name.StartsWith(wall, StringComparison.Ordinal)) continue;
+                bool corner = root.name.StartsWith(wall + "green_corner_concave_large_", StringComparison.Ordinal);
+                foreach (var filter in root.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (filter.sharedMesh == null || !filter.sharedMesh.isReadable ||
+                        filter.GetComponent<MeshRenderer>()?.sharedMaterial?.name != "church_window") continue;
+                    AddEnd(filter, root, false, 2.25f, 0f);
+                    if (corner) AddEnd(filter, root, true, 12.2991f, 9.95088f);
+                    else AddEnd(filter, root, false, -2.25f, 0f);
+                }
+            }
+
+            var edits = new Dictionary<MeshFilter, Dictionary<Vector3, Vector3>>();
+            int joins = 0;
+            for (int i = 0; i < ends.Count; i++)
+            {
+                var (a, first) = ends[i];
+                for (int j = i + 1; j < ends.Count; j++)
+                {
+                    var (b, second) = ends[j];
+                    if (a == b || !first.Zip(second, (p, q) => (p.world - q.world).sqrMagnitude)
+                        .All(distance => distance < 0.1f * 0.1f))
+                        continue;
+                    for (int k = 0; k < first.Length; k++)
+                    {
+                        var midpoint = (first[k].world + second[k].world) * 0.5f;
+                        SetVertex(a, first[k].local, midpoint);
+                        SetVertex(b, second[k].local, midpoint);
+                    }
+                    joins++;
+                    break;
+                }
+            }
+
+            foreach (var (filter, replacements) in edits)
+            {
+                var mesh = UnityEngine.Object.Instantiate(filter.sharedMesh);
+                mesh.name = filter.sharedMesh.name + "_joined_base";
+                var vertices = mesh.vertices;
+                for (int i = 0; i < vertices.Length; i++)
+                    if (replacements.TryGetValue(vertices[i], out var position)) vertices[i] = position;
+                mesh.vertices = vertices;
+                mesh.RecalculateTangents();
+                mesh.RecalculateBounds();
+                filter.sharedMesh = add(mesh);
+            }
+            log.Info($"Map fix: joined {joins} church wall base seams in the Transept");
+
+            void AddEnd(MeshFilter filter, Transform root, bool turn, float edge, float depthOffset)
+            {
+                // The four points of the front molding, from the rear of its cap to the lip.
+                // The large corner has a perpendicular copy of the same cross-section.
+                var toRoot = root.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                var points = filter.sharedMesh.vertices.Distinct().Select(vertex =>
+                {
+                    var hpl = HplSpace.Position(toRoot.MultiplyPoint3x4(vertex));
+                    return (vertex, hpl.y, along: turn ? hpl.z : hpl.x, depth: (turn ? hpl.x : hpl.z) + depthOffset);
+                }).Where(p => Mathf.Abs(p.along - edge) < 0.0025f && p.y < 0.38f && p.depth < -0.85f &&
+                    (Mathf.Abs(p.depth + 1.25f) > 0.004f || p.y > 0.3f)).OrderBy(p => p.depth)
+                    .Select(p => (p.vertex, filter.transform.TransformPoint(p.vertex))).ToArray();
+                if (points.Length == 4) ends.Add((filter, points));
+                else log.Warn($"Map fix: expected 4 vertices at the base of {root.name}, found {points.Length}");
+            }
+
+            void SetVertex(MeshFilter filter, Vector3 original, Vector3 world)
+            {
+                if (!edits.TryGetValue(filter, out var replacements)) edits[filter] = replacements = new();
+                replacements[original] = filter.transform.InverseTransformPoint(world);
+            }
+        }
+
         public static void AlignCisternWalls(string map, Transform statics, Func<Material, Material> addMaterial,
             Func<Mesh, Mesh> addMesh, ImportLog log)
         {

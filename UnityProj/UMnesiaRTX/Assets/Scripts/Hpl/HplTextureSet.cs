@@ -205,6 +205,7 @@ namespace RTXMnesia.Hpl
             "HplEnhancedMaterials/static_objects/mansionbase/special/outside_wall" or
             "HplEnhancedMaterials/static_objects/castlebase/church_wall/church_window" or
             "HplEnhancedMaterials/static_objects/dungeonbase/floor/gigantic_stones" or
+            "HplEnhancedMaterials/static_objects/murky_castlebase/murky_castlebase" or
             "HplEnhancedMaterials/static_objects/ptest/cellman/cellman") ||
             (entry.enhancedResource != null && entry.enhancedResource.StartsWith(EnhancedMaterialPrefix, StringComparison.Ordinal) &&
                 HplTextureSet.DisablePixelDisplacement(entry.enhancedResource.Substring(EnhancedMaterialPrefix.Length)));
