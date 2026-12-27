@@ -178,7 +178,10 @@ namespace RTXMnesia.EditorDev
             }
         }
 
-        public static void CheckPlanBatch()
+        public static void CheckPlanBatch() => CheckPlans(false);
+        public static void CheckAllPlansBatch() => CheckPlans(true);
+
+        static void CheckPlans(bool all)
         {
             var mode = Physics.simulationMode;
             float volume = AudioListener.volume;
@@ -188,59 +191,10 @@ namespace RTXMnesia.EditorDev
                 AudioListener.volume = 0;
                 HplSaveHandler.FolderOverride = Path.GetFullPath("Logs/LevelPlan/Saves");
                 Physics.simulationMode = SimulationMode.Script;
-                HplGame.Reset();
-                var entry = HplDebugProgression.AvailableStages().Single(s => s.MapName == "18_cistern");
-                HplDebugSession.Start(entry, false);
-                EditorSceneManager.OpenScene(entry.ScenePath);
-                var player = UnityEngine.Object.FindAnyObjectByType<AmnesiaPlayer>();
-                Invoke(player, "Awake"); Invoke(player, "Start");
-                player.readDevices = false;
-                var map = UnityEngine.Object.FindAnyObjectByType<HplMap>();
-                map.disableAutoSaves = true;
-                map.Build(); map.Begin();
-                for (int i = 0; i < 30; i++) map.Step(Time.fixedDeltaTime);
-                var world = new HplDebugWorld(map);
-                var points = world.Points();
-                var timer = System.Diagnostics.Stopwatch.StartNew();
-                var plan = new HplDebugPlan(map, points);
-                Debug.Log($"[Plan] {timer.ElapsedMilliseconds} ms, floors {string.Join(", ", plan.Levels)}, player {player.Body.FeetPosition}");
-                if (plan.Levels.Count < 2 || plan.Floor != plan.Nearest(player.Body.FeetPosition.y))
-                    throw new InvalidOperationException("Missing Cistern floors");
-                try
-                {
-                    for (int i = 0; i < plan.Levels.Count; i++)
-                    {
-                        plan.Floor = i;
-                        var image = plan.Image();
-                        int filled = image.GetPixels32().Count(pixel => pixel.a > 0);
-                        Debug.Log($"[Plan] {image.width}x{image.height} at {plan.Levels[i]} m, {filled} floor pixels");
-                        if (filled < 50 || filled == image.width * image.height) throw new InvalidOperationException("Empty or solid floor");
-                    }
-                }
-                finally { UnityEngine.Object.DestroyImmediate(plan.Image()); }
-                if (plan.Markers.Count(m => m.Point.Entity is Props.PropWheel && m.Floor == plan.Nearest(2.5f)) != 4)
-                    throw new InvalidOperationException("Missing valves on the walkway");
-                foreach (var m in plan.Markers)
-                {
-                    Debug.Log($"[Plan] {m.Point.Name} {m.Position} floor {plan.Levels[m.Floor]} kind {m.Kind}");
-                    plan.Floor = m.Floor;
-                    if (!plan.Visible(m)) throw new InvalidOperationException("Missing marker");
-                    plan.SetFilter(m.Kind, false);
-                    if (plan.Visible(m)) throw new InvalidOperationException("Filter ignored");
-                    plan.SetFilter(m.Kind, true);
-                    plan.Floor = (m.Floor + 1) % plan.Levels.Count;
-                    if (plan.Visible(m)) throw new InvalidOperationException("Marker on wrong floor");
-                }
-                var start = player.Body.FeetPosition;
-                foreach (var m in new[] { plan.Markers.First(m => m.Kind == 1), plan.Markers.First(m => m.Kind == 2),
-                                          plan.Markers.Single(m => m.Point.Name == "valve_iron_rusty_4") })
-                {
-                    if (!world.Teleport(m.Point, out string message)) throw new InvalidOperationException(message);
-                    Debug.Log($"[Plan] {message} {player.Body.FeetPosition}");
-                    if (Vector3.Distance(player.Body.FeetPosition, m.Position) > 5 || !world.Return() ||
-                        Vector3.Distance(start, player.Body.FeetPosition) > .1f) throw new InvalidOperationException("Teleport or return failed");
-                }
-                Debug.Log($"[Plan] PASS {plan.Markers.Count} markers");
+                var stages = HplDebugProgression.AvailableStages().GroupBy(e => e.ScenePath).Select(g => g.First()).ToList();
+                if (all)
+                    foreach (var stage in stages) CheckPlan(stage);
+                else CheckPlan(stages.Single(e => e.MapName == "18_cistern"));
             }
             finally
             {
@@ -249,6 +203,65 @@ namespace RTXMnesia.EditorDev
                 Physics.simulationMode = mode;
                 AudioListener.volume = volume;
             }
+        }
+
+        static void CheckPlan(HplDebugProgression.Stage entry)
+        {
+            HplGame.Reset();
+            HplDebugSession.Start(entry, false);
+            EditorSceneManager.OpenScene(entry.ScenePath);
+            var player = UnityEngine.Object.FindAnyObjectByType<AmnesiaPlayer>();
+            Invoke(player, "Awake"); Invoke(player, "Start");
+            player.readDevices = false;
+            var map = UnityEngine.Object.FindAnyObjectByType<HplMap>();
+            map.disableAutoSaves = true;
+            map.Build(); map.Begin();
+            for (int i = 0; i < 30; i++) map.Step(Time.fixedDeltaTime);
+            var world = new HplDebugWorld(map);
+            var points = world.Points();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var plan = new HplDebugPlan(map, points);
+            Debug.Log($"[Plan] {timer.ElapsedMilliseconds} ms, floors {string.Join(", ", plan.Levels)}, player {player.Body.FeetPosition}");
+            if ((map.MapName == "18_cistern" && plan.Levels.Count < 2) || plan.Floor != plan.Nearest(player.Body.FeetPosition.y))
+                throw new InvalidOperationException("Missing player floor");
+            try
+            {
+                for (int i = 0; i < plan.Levels.Count; i++)
+                {
+                    plan.Floor = i;
+                    var image = plan.Image();
+                    int filled = image.GetPixels32().Count(pixel => pixel.a > 0);
+                    Debug.Log($"[Plan] {image.width}x{image.height} at {plan.Levels[i]} m, {filled} floor pixels");
+                    if (filled < 50 || filled == image.width * image.height) throw new InvalidOperationException("Empty or solid floor");
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(plan.Image()); }
+            if (map.MapName == "18_cistern" && plan.Markers.Count(m => m.Point.Entity is Props.PropWheel && m.Floor == plan.Nearest(2.5f)) != 4)
+                throw new InvalidOperationException("Missing valves on the walkway");
+            foreach (var m in plan.Markers)
+            {
+                Debug.Log($"[Plan] {m.Point.Name} {m.Position} floor {plan.Levels[m.Floor]} kind {m.Kind}");
+                plan.Floor = m.Floor;
+                if (!plan.Visible(m)) throw new InvalidOperationException("Missing marker");
+                plan.SetFilter(m.Kind, false);
+                if (plan.Visible(m)) throw new InvalidOperationException("Filter ignored");
+                plan.SetFilter(m.Kind, true);
+                plan.Floor = (m.Floor + 1) % plan.Levels.Count;
+                if (plan.Levels.Count > 1 && plan.Visible(m)) throw new InvalidOperationException("Marker on wrong floor");
+            }
+            int items = map.Entities.Count(e => e is Props.PropItem && e.Active && !map.IsDestroyPending(e));
+            if (plan.Markers.Count(m => m.Kind < 3) != items) throw new InvalidOperationException("Item count mismatch");
+            var start = player.Body.FeetPosition;
+            foreach (var m in plan.Markers)
+            {
+                plan.Floor = m.Floor;
+                if (!world.Teleport(m.Point, out string message, plan)) throw new InvalidOperationException(message);
+                Debug.Log($"[Plan] {message} {player.Body.FeetPosition}");
+                if (!plan.OnFloor(player.Body.FeetPosition.y) || Vector3.Distance(player.Body.FeetPosition, m.Position) > 5 ||
+                    !world.Return() || Vector3.Distance(start, player.Body.FeetPosition) > .1f)
+                    throw new InvalidOperationException($"Teleport or return failed: {map.MapName} {m.Point.Name}");
+            }
+            Debug.Log($"[Plan] PASS {map.MapName} floors={plan.Levels.Count} markers={plan.Markers.Count} items={items}");
         }
 
         /// <summary>Points, items, snapshots and progress steps on the real 03_archives.</summary>

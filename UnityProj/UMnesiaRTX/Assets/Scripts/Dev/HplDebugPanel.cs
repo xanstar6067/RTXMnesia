@@ -112,7 +112,7 @@ namespace RTXMnesia.Dev
                     if (!RequireGame()) break;
                     _plan ??= new HplDebugPlan(_map, _points ??= _world.Points(), PlanFilters);
                     var target = _plan.Draw(_map, width - 52, height - 250);
-                    if (target != null) _pending = () => Teleport(target);
+                    if (target != null) _pending = () => Teleport(target, _plan);
                     GUILayout.BeginHorizontal();
                     GUILayout.Label("Колесо мыши - масштаб, перетаскивание - сдвиг. Белая метка - игрок.");
                     s_closeAfterTeleport = GUILayout.Toggle(s_closeAfterTeleport, "Закрывать после перемещения");
@@ -176,9 +176,9 @@ namespace RTXMnesia.Dev
             if (s_closeAfterTeleport) _ui.Resume();
         }
 
-        void Teleport(HplDebugWorld.Point point)
+        void Teleport(HplDebugWorld.Point point, HplDebugPlan plan = null)
         {
-            if (_world.Teleport(point, out string message)) AfterTeleport(message);
+            if (_world.Teleport(point, out string message, plan)) AfterTeleport(message);
             else _message = message;
         }
 

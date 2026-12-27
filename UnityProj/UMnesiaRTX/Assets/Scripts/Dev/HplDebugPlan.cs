@@ -39,6 +39,9 @@ namespace RTXMnesia.Dev
         public IReadOnlyList<float> Levels => _levels;
         public IReadOnlyList<Marker> Markers => _markers;
         public int Floor { get; set; }
+        public bool OnFloor(float y) => Mathf.Abs(y - _levels[Floor]) < 1.9f && Nearest(y) == Floor;
+        // Leave clearance for the collision correction during the first character step.
+        public bool AcceptLanding(float y) => OnFloor(y - .12f) && OnFloor(y + .12f);
         public bool Visible(Marker marker) => marker.Floor == Floor && _enabled[marker.Kind];
         public void SetFilter(int kind, bool enabled) => _enabled[kind] = enabled;
 
@@ -51,6 +54,8 @@ namespace RTXMnesia.Dev
             foreach (var point in points)
             {
                 if (point.Entity != null && !point.Entity.Active) continue;
+                // Justine uses this off-stage wheel to drive the opening lock via a rope.
+                if (map.MapName == "01_cells" && point.Name == "valve_iron_1") continue;
                 int kind = point.Entity switch
                 {
                     PropItem => point.Group == HplDebugWorld.Groups[0] ? 1 : point.Group == HplDebugWorld.Groups[1] ? 0 : 2,
@@ -107,19 +112,54 @@ namespace RTXMnesia.Dev
             peaks.Sort((a, b) => histogram[b].CompareTo(histogram[a]));
             foreach (int bin in peaks)
             {
-                if (histogram[bin] * _step * _step < 8) break;
+                if (histogram[bin] * _step * _step < 50) break;
                 AddLevel(bin * .25f);
             }
             AddLevel(feet.y);
-            foreach (var anchor in anchors) AddLevel(FloorEstimate(anchor.pos, anchor.kind));
+            var floors = new List<float>();
+            foreach (var anchor in anchors)
+            {
+                float y = LocalFloor(anchor.pos, anchor.kind);
+                // A shelf can also be wide enough to look like a landing. Verify that
+                // there is room for the character nearby before creating a tier for it.
+                var boundsAtPoint = HplDebugWorld.Bounds(anchor.point);
+                var root = anchor.point.Entity.GameObject.transform;
+                if (HplDebugTeleport.Find(map, boundsAtPoint, root, out _, y - .9f, h => h <= y + .9f) == HplDebugTeleport.Result.Failed &&
+                    HplDebugTeleport.Find(map, boundsAtPoint, root, out var spot) != HplDebugTeleport.Result.Failed)
+                    y = spot.y - .05f;
+                floors.Add(y);
+                AddLevel(y);
+            }
             _levels.Sort();
             Floor = Nearest(feet.y);
-            foreach (var (point, pos, kind) in anchors)
-                _markers.Add(new Marker(point, pos, Nearest(FloorEstimate(pos, kind)), kind));
+            for (int i = 0; i < anchors.Count; i++)
+            {
+                var (point, pos, kind) = anchors[i];
+                _markers.Add(new Marker(point, pos, Nearest(floors[i]), kind));
+            }
         }
 
-        // A wheel or door is usually centred higher than a pickup on the same walkway.
-        static float FloorEstimate(Vector3 pos, int kind) => pos.y - (kind >= 3 ? 1.25f : .65f);
+        // Prefer a broad surface around a shelf to the narrow board supporting the item.
+        float LocalFloor(Vector3 pos, int kind)
+        {
+            var scores = new Dictionary<int, float>();
+            float best = 0, floor = _levels[Nearest(pos.y - (kind >= 3 ? 1.25f : .65f))];
+            foreach (var (pixel, y) in _samples)
+            {
+                float drop = pos.y - y;
+                if (drop < -.25f || drop > 3.5f) continue;
+                float dx = _origin.x + (pixel % _width + .5f) * _step - pos.x;
+                float dz = _origin.y + (pixel / _width + .5f) * _step - pos.z;
+                float r2 = dx * dx + dz * dz;
+                if (r2 > 6.25f) continue;
+                int bin = Mathf.RoundToInt(y * 4);
+                scores.TryGetValue(bin, out float score);
+                score += 1 / ((1 + r2) * (1 + .6f * drop * drop));
+                scores[bin] = score;
+                if (score > best) { best = score; floor = bin * .25f; }
+            }
+            return floor;
+        }
 
         void AddLevel(float y)
         {
@@ -147,7 +187,7 @@ namespace RTXMnesia.Dev
                     { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
             var pixels = new Color32[_width * _height];
             foreach (var (pixel, y) in _samples)
-                if (Mathf.Abs(y - _levels[Floor]) < 1.9f && Nearest(y) == Floor)
+                if (OnFloor(y))
                     pixels[pixel] = new Color32(54, 80, 92, 255);
             for (int i = _width + 1; i < pixels.Length - _width - 1; i++)
                 if (pixels[i].a > 0 && (pixels[i-1].a == 0 || pixels[i+1].a == 0 ||

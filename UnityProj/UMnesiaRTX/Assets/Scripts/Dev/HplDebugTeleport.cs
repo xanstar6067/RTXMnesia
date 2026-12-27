@@ -20,7 +20,7 @@ namespace RTXMnesia.Dev
         /// colliders do not hide the target.
         /// </summary>
         public static Result Find(HplMap map, Bounds target, Transform targetRoot, out Vector3 feet,
-            float minimumFloorY = float.NegativeInfinity)
+            float minimumFloorY = float.NegativeInfinity, Predicate<float> acceptLanding = null)
         {
             feet = default;
             var player = map.player;
@@ -42,7 +42,7 @@ namespace RTXMnesia.Dev
                 {
                     float a = startAngle + (i % 2 == 0 ? i / 2 : -(i + 1) / 2) * (Mathf.PI * 2f / Angles);
                     Vector3 side = center + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * (inner + distance);
-                    if (!Floor(map, side, center.y, radius, height, minimumFloorY, out Vector3 spot)) continue;
+                    if (!Floor(map, side, center.y, radius, height, minimumFloorY, acceptLanding, out Vector3 spot)) continue;
                     Vector3 eye = spot + Vector3.up * (height * 0.9f);
                     if (Sees(map, eye, center, targetRoot))
                     {
@@ -56,7 +56,7 @@ namespace RTXMnesia.Dev
             return hidden ? Result.Hidden : Result.Failed;
         }
 
-        static bool Floor(HplMap map, Vector3 at, float targetY, float radius, float height, float minimumFloorY,
+        static bool Floor(HplMap map, Vector3 at, float targetY, float radius, float height, float minimumFloorY, Predicate<float> acceptLanding,
             out Vector3 feet)
         {
             feet = default;
@@ -70,6 +70,7 @@ namespace RTXMnesia.Dev
                 // Loose props are no floor: a table top or a book would put the player on the furniture.
                 if (hit.collider.attachedRigidbody != null && !hit.collider.attachedRigidbody.isKinematic) continue;
                 Vector3 spot = hit.point + Vector3.up * 0.05f;
+                if (acceptLanding != null && !acceptLanding(spot.y)) continue;
                 if (!Free(map, spot, radius, height)) continue;
                 feet = spot;
                 return true;

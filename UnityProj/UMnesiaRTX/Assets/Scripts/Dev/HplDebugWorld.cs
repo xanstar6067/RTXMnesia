@@ -367,7 +367,7 @@ namespace RTXMnesia.Dev
         }
 
         /// <summary>Moves the player next to the point; the message says what happened.</summary>
-        public bool Teleport(Point point, out string message)
+        public bool Teleport(Point point, out string message, HplDebugPlan plan = null)
         {
             var player = _map.player;
             if (player == null) { message = "На этой карте нет игрока."; return false; }
@@ -385,7 +385,10 @@ namespace RTXMnesia.Dev
                 // At the Cistern valves the flooded floor can be visible and closer than the walkway.
                 float minimumFloorY = _map.MapName == "18_cistern" && point.Entity is PropWheel
                     ? bounds.center.y - 2f : float.NegativeInfinity;
-                var result = HplDebugTeleport.Find(_map, bounds, root, out var feet, minimumFloorY);
+                var result = HplDebugTeleport.Find(_map, bounds, root, out var feet, minimumFloorY,
+                    plan == null ? null : plan.AcceptLanding);
+                if (plan != null && result == HplDebugTeleport.Result.Failed)
+                    result = HplDebugTeleport.Find(_map, bounds, root, out feet, minimumFloorY, plan.OnFloor);
                 if (result == HplDebugTeleport.Result.Failed)
                 {
                     message = "Рядом с " + point.Name + " не нашлось свободного места.";
