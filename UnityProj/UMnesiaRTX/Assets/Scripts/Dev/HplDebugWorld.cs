@@ -382,7 +382,10 @@ namespace RTXMnesia.Dev
             {
                 var bounds = Bounds(point);
                 Transform root = point.Entity != null ? point.Entity.GameObject.transform : point.Static;
-                var result = HplDebugTeleport.Find(_map, bounds, root, out var feet);
+                // At the Cistern valves the flooded floor can be visible and closer than the walkway.
+                float minimumFloorY = _map.MapName == "18_cistern" && point.Entity is PropWheel
+                    ? bounds.center.y - 2f : float.NegativeInfinity;
+                var result = HplDebugTeleport.Find(_map, bounds, root, out var feet, minimumFloorY);
                 if (result == HplDebugTeleport.Result.Failed)
                 {
                     message = "Рядом с " + point.Name + " не нашлось свободного места.";

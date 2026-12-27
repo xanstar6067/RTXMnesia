@@ -44,6 +44,18 @@ namespace RTXMnesia.ScriptApi
                     if (part.name == "Body_3") part.mass = 0f;
             if (map == "01_old_archives" && name == "plate_broken_1" && entity.Find("Body_5") is Transform shard)
                 shard.position += Vector3.up * 0.045f;
+            if (map == "18_cistern" && name == "valve_iron_rusty02_1")
+                foreach (var part in entity.GetComponentsInChildren<AmnesiaBody>(true))
+                    if (part.hplId == 14) part.canBePushedByCharacter = false;
+            if (map == "18_cistern" && name == "bridge_chained_1")
+                foreach (var joint in entity.GetComponentsInChildren<AmnesiaJoint>(true))
+                {
+                    if (joint.type != HplJointType.Hinge) continue;
+                    // The span lands at +52°. A blow from below must not push it past vertical
+                    // in the opposite direction, where gravity holds it against the back wall.
+                    joint.minAngle = -10f * Mathf.Deg2Rad;
+                    joint.maxAngle = 90f * Mathf.Deg2Rad;
+                }
             if (map == "09_back_hall" && name == "elevator_door_1")
                 foreach (var leaf in entity.GetComponentsInChildren<BoxCollider>(true))
                 {
@@ -155,6 +167,25 @@ namespace RTXMnesia.ScriptApi
 
         static Vector3 DrawerPosition => HplSpace.Position(new Vector3(11.39f, 0.32f, 13.37f));
         static Quaternion DrawerRotation => HplSpace.Rotation(new Vector3(0, -0.035f, 0));
+
+        public static void RestoreCisternBridge(string level, HplProp prop)
+        {
+            if (level != "18_cistern" || prop.Name != "bridge_chained_1") return;
+            foreach (var joint in prop.Joints)
+            {
+                if (joint.Type != HplJointType.Hinge) continue;
+                joint.SetMinAngle(joint.Data.minAngle);
+                joint.SetMaxAngle(joint.Data.maxAngle);
+                // Older saves can have the released span lying past vertical. Restart its
+                // fall from the raised pose without restoring the chain or the quest.
+                if (joint.GetAngle() > -40f * Mathf.Deg2Rad || joint.Broken) continue;
+                var span = joint.Child;
+                var (position, rotation) = joint.CreatePose(span);
+                span.SetPose(position, rotation);
+                span.LinearVelocity = span.AngularVelocity = Vector3.zero;
+                span.WakeUp();
+            }
+        }
 
         public static void RecoverDrawers(string level, HplProp prop)
         {

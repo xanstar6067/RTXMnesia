@@ -527,6 +527,7 @@ namespace RTXMnesia.Player
         {
             Rigidbody rb = other.attachedRigidbody;
             if (rb == null || rb.isKinematic || rb.mass > maxPushMass) return;
+            if (HplPhysics.BodyOf(other) is { canBePushedByCharacter: false }) return;
 
             Vector3 point = other.ClosestPoint(_position);
             if (point.y < FeetPosition.y + 0.01f) return;

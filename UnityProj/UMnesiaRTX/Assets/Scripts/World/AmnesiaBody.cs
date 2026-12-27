@@ -17,6 +17,8 @@ namespace RTXMnesia.World
         public bool collideCharacter = true;
         public bool collideNonCharacter = true;
         public bool hasGravity = true;
+        [Tooltip("Walking into this body applies a push force.")]
+        public bool canBePushedByCharacter = true;
         [Tooltip("A character standing on it presses it down with its weight.")]
         public bool pushedByCharacterGravity;
         [Tooltip("A character standing on it moves with it.")]

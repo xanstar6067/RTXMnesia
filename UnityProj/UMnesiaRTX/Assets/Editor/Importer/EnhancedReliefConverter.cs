@@ -241,6 +241,7 @@ namespace RTXMnesia.Importer
                                 offset = texture != null ? material.GetTextureOffset("_BaseColorMap") : Vector2.zero };
                             key.Append("|" + Id(texture) + ":" + V(slots[i].scale) + ":" + V(slots[i].offset));
                             if (texture == null || !profiles.TryGetValue(texture, out var profile) || material.shader.name != "HDRP/Lit" ||
+                                material.GetTag(HplReliefSet.NoGeometryDisplacementTag, false) == "1" ||
                                 material.GetFloat("_SurfaceType") != 0 || material.GetFloat("_AlphaCutoffEnable") != 0 || material.GetFloat("_UVBase") != 0) continue;
                             surfaces[i] = new HplReliefMeshBuilder.Surface { height = profile.height, amplitude = profile.amplitude,
                                 uvScale = slots[i].scale, uvOffset = slots[i].offset };

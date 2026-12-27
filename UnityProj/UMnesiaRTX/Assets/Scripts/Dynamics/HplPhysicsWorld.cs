@@ -160,9 +160,12 @@ namespace RTXMnesia.Dynamics
 
         internal void UpdateCharacterCollision(HplPhysicsBody body)
         {
+            // The character controller still resolves overlap itself. Suppress solver impulses
+            // from its moving shape on bodies that should not be pushed by walking into them.
+            bool ignore = !body.CollideCharacter || !body.Data.canBePushedByCharacter;
             foreach (var shape in _characterShapes)
                 foreach (var c in body.Colliders)
-                    if (shape != null && c != null) Physics.IgnoreCollision(shape, c, !body.CollideCharacter);
+                    if (shape != null && c != null) Physics.IgnoreCollision(shape, c, ignore);
         }
 
         /// <summary>Deepest authored overlap of a jointed body that is left without contacts (Newton allowed this much).</summary>

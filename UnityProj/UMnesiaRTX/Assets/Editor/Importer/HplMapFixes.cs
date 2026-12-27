@@ -51,11 +51,7 @@ namespace RTXMnesia.Importer
                 .ToArray();
             if (walls.Length == 0) return;
             var source = walls[0].face.sharedMaterial;
-            var material = new Material(source) { name = source.name };
-            material.SetOverrideTag(HplTextureSet.NoPixelDisplacementTag, "1");
-            material.SetFloat("_DisplacementMode", 0f);
-            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material);
-            material = addMaterial(material);
+            var material = addMaterial(WithoutPixelDisplacement(source));
             var meshes = new Dictionary<(Mesh, float), Mesh>();
 
             int seams = 0;
@@ -105,6 +101,33 @@ namespace RTXMnesia.Importer
                 }
             }
             log.Info($"Map fix: aligned {seams} wall extension joins in the Cistern");
+        }
+
+        public static void PreserveCisternColumnProfiles(string map, Transform statics, Func<Material, Material> addMaterial,
+            ImportLog log)
+        {
+            if (!IsMap(map, Cistern)) return;
+            var columns = statics.Cast<Transform>().Where(t => t.name.StartsWith("wall_welder_stone_", StringComparison.Ordinal))
+                .SelectMany(t => t.GetComponentsInChildren<MeshRenderer>())
+                .Where(r => r.sharedMaterial && r.sharedMaterial.name == "cistern_stone")
+                .ToArray();
+            if (columns.Length == 0) return;
+            var material = WithoutPixelDisplacement(columns[0].sharedMaterial);
+            // These fragments have thin edges and a shared visual/collision profile. Keep the profile
+            // in both texture sets and use normal maps for the relief.
+            material.SetOverrideTag(HplReliefSet.NoGeometryDisplacementTag, "1");
+            material = addMaterial(material);
+            foreach (var column in columns) column.sharedMaterial = material;
+            log.Info($"Map fix: preserved the profiles of {columns.Length} stone column fragments in the Cistern");
+        }
+
+        static Material WithoutPixelDisplacement(Material source)
+        {
+            var material = new Material(source) { name = source.name };
+            material.SetOverrideTag(HplTextureSet.NoPixelDisplacementTag, "1");
+            material.SetFloat("_DisplacementMode", 0f);
+            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material);
+            return material;
         }
 
         static Mesh ScaleWallMesh(Mesh source, float scale)

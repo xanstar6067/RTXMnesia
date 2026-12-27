@@ -10,6 +10,7 @@ namespace RTXMnesia.Hpl
     public sealed class HplReliefSet : ScriptableObject
     {
         public const string ResourceName = "HplEnhancedRelief";
+        public const string NoGeometryDisplacementTag = "HplNoGeometryDisplacement";
         [Serializable] public struct Slot
         {
             public Texture albedo;
@@ -34,6 +35,7 @@ namespace RTXMnesia.Hpl
                 {
                     var material = HplEnhancedTextures.ClassicMaterial(materials[i]);
                     if (slots[i].displaced && (material == null || material.shader == null || material.shader.name != "HDRP/Lit" ||
+                        material.GetTag(NoGeometryDisplacementTag, false) == "1" ||
                         material.GetFloat("_SurfaceType") != 0 || material.GetFloat("_AlphaCutoffEnable") != 0 || material.GetFloat("_UVBase") != 0)) return false;
                     var texture = material != null && material.HasProperty("_BaseColorMap") ? material.GetTexture("_BaseColorMap") : null;
                     if (texture != slots[i].albedo) return false;

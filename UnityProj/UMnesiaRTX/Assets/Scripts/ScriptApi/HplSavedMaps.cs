@@ -523,6 +523,7 @@ namespace RTXMnesia.ScriptApi
                 joint.SetMaxAngle(j.maxAngle);
                 if (j.broken && !joint.Broken) joint.Break();
             }
+            HplPropPlacement.RestoreCisternBridge(level, prop);
             prop.SetEffectsActive(f.effectsActive, false);
             if (prop is PropLamp lamp) lamp.SetLit(f.lit, false);
             prop.RestoreAnimations(f.animations);

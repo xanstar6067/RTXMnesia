@@ -20,6 +20,13 @@ namespace RTXMnesia.Dev
         static int s_category;
         static string s_pointFilter = "", s_mapFilter = "";
         static bool s_closeAfterTeleport = true, s_pickUpWithEvents = true, s_allPoints;
+        static readonly (string Name, string Label)[] CisternValves =
+        {
+            ("valve_iron_rusty_3", "Сливной вентиль 1"),
+            ("valve_iron_rusty_2", "Сливной вентиль 2"),
+            ("valve_iron_rusty_4", "Сливной вентиль 3"),
+            ("valve_iron_rusty02_1", "Паровой вентиль"),
+        };
 
         readonly HplGameUi _ui;
         readonly HplMap _map;
@@ -290,6 +297,7 @@ namespace RTXMnesia.Dev
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(GUILayout.Width(column));
+            if (_map.MapName == "18_cistern") DrawCisternValves();
             GUILayout.Label("Предметы этой карты");
             _secondScroll = GUILayout.BeginScrollView(_secondScroll, GUILayout.ExpandHeight(true));
             foreach (var item in _world.Items)
@@ -308,6 +316,18 @@ namespace RTXMnesia.Dev
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
+        }
+
+        void DrawCisternValves()
+        {
+            foreach (var (name, label) in CisternValves)
+            {
+                if (_map.GetEntityByName(name) is not { Active: true }) continue;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(label, _wrap);
+                if (Button("К точке")) _pending = () => TeleportTo(name);
+                GUILayout.EndHorizontal();
+            }
         }
 
         void Get(HplDebugWorld.LevelItem item)

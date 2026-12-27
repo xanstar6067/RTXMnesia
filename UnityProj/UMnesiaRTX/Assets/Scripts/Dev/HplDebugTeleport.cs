@@ -19,7 +19,8 @@ namespace RTXMnesia.Dev
         /// target; else the nearest free one (a closed container, a secret room). <paramref name="targetRoot"/>: its
         /// colliders do not hide the target.
         /// </summary>
-        public static Result Find(HplMap map, Bounds target, Transform targetRoot, out Vector3 feet)
+        public static Result Find(HplMap map, Bounds target, Transform targetRoot, out Vector3 feet,
+            float minimumFloorY = float.NegativeInfinity)
         {
             feet = default;
             var player = map.player;
@@ -41,7 +42,7 @@ namespace RTXMnesia.Dev
                 {
                     float a = startAngle + (i % 2 == 0 ? i / 2 : -(i + 1) / 2) * (Mathf.PI * 2f / Angles);
                     Vector3 side = center + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * (inner + distance);
-                    if (!Floor(map, side, center.y, radius, height, out Vector3 spot)) continue;
+                    if (!Floor(map, side, center.y, radius, height, minimumFloorY, out Vector3 spot)) continue;
                     Vector3 eye = spot + Vector3.up * (height * 0.9f);
                     if (Sees(map, eye, center, targetRoot))
                     {
@@ -55,7 +56,8 @@ namespace RTXMnesia.Dev
             return hidden ? Result.Hidden : Result.Failed;
         }
 
-        static bool Floor(HplMap map, Vector3 at, float targetY, float radius, float height, out Vector3 feet)
+        static bool Floor(HplMap map, Vector3 at, float targetY, float radius, float height, float minimumFloorY,
+            out Vector3 feet)
         {
             feet = default;
             var hits = Physics.RaycastAll(new Vector3(at.x, targetY + 1.2f, at.z), Vector3.down, 8f,
@@ -63,7 +65,8 @@ namespace RTXMnesia.Dev
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             foreach (var hit in hits)
             {
-                if (hit.normal.y < 0.7f || hit.point.y > targetY + 0.4f || IsPlayer(map, hit.collider)) continue;
+                if (hit.normal.y < 0.7f || hit.point.y < minimumFloorY || hit.point.y > targetY + 0.4f ||
+                    IsPlayer(map, hit.collider)) continue;
                 // Loose props are no floor: a table top or a book would put the player on the furniture.
                 if (hit.collider.attachedRigidbody != null && !hit.collider.attachedRigidbody.isKinematic) continue;
                 Vector3 spot = hit.point + Vector3.up * 0.05f;
