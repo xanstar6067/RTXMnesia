@@ -17,12 +17,15 @@ namespace RTXMnesia.Props
     {
         public enum ObjectType { Static, Grab, Push, Slide }
 
-        // Derived from the template, so saves made before debris was grabbable cannot restore Static.
+        const string LargeBrokenCogwheel = "entities/equipment/cogwheels/cogwheel_large_broken.ent";
+
+        // Derived from the template, including when restoring saved props.
         public ObjectType ObjType { get; }
 
         readonly InteractDataGrab _grab = new();
         readonly InteractDataPush _push = new();
         readonly InteractDataSlide _slide = new();
+        readonly bool _largeBrokenCogwheel;
         bool _grabSkipNonOuterBodies;
 
         // Breaking
@@ -53,6 +56,8 @@ namespace RTXMnesia.Props
 
         public PropObject(AmnesiaEntity entity) : base(entity, HplEntityType.Prop)
         {
+            _largeBrokenCogwheel = string.Equals(entity.file?.Replace('\\', '/'), LargeBrokenCogwheel,
+                                                 System.StringComparison.OrdinalIgnoreCase);
             ObjType = GetObjectType(SubType);
             // Readonly so old saves cannot restore the original timeout on persistent shards.
             _lifeLength = VarFloat("LifeLength", 0f);
@@ -66,7 +71,7 @@ namespace RTXMnesia.Props
             {
                 _persistentDebris = true;
                 _lifeLength = 0f;
-                ObjType = ObjectType.Grab;
+                ObjType = _largeBrokenCogwheel ? ObjectType.Push : ObjectType.Grab;
                 // The originals muted debris that expired after seconds; ours stay and get thrown.
                 // The quill and its stem are too light to sound; the glass jar sounds like a flask.
                 foreach (var body in Bodies)
@@ -124,6 +129,13 @@ namespace RTXMnesia.Props
                     _push.pushAtPoint = VarBool("PushAtPoint", true);
                     _push.pushForceMul = VarFloat("PushForceMul", 1f);
                     _push.pushImpulse = VarFloat("PushImpulse", 2f);
+                    if (_largeBrokenCogwheel)
+                    {
+                        // Push through the center, as for wood_beam. The original 50 kg body needs enough
+                        // horizontal force to overcome static friction on stone.
+                        _push.pushAtPoint = false;
+                        _push.pushForceMul = 6f;
+                    }
                     if (MaxFocusDistance <= 0f) MaxFocusDistance = ConfigFloat("Push_DefaultMaxFocusDist");
                     break;
                 case ObjectType.Slide:
