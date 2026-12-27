@@ -18,6 +18,7 @@ namespace RTXMnesia.Hpl
             "static_objects/dungeonbase/dungeonbase" or
             "static_objects/dungeonbase/wall/dungeonbase" or
             "static_objects/dungeonbase/special/destroyed_elevator_portal" or
+            "static_objects/dungeonbase/special/torture_chancel" or
             "static_objects/castlebase/special/cisternentr_wall_tile" or
             "static_objects/castlebase/wall/door_frame_elevator" or
             "static_objects/castlebase/stairs/castlebase_stairs" or
