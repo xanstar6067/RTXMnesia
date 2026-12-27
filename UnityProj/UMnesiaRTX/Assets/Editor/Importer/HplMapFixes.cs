@@ -16,6 +16,8 @@ namespace RTXMnesia.Importer
         const string Cistern = "maps/main/ch02/18_cistern.map";
         const string Transept = "maps/main/ch02/23_torture_transept.map";
         const string Choir = "maps/main/ch02/24_torture_choir_east.map";
+        const string ChancelRedux = "maps/main/ch03/27_torture_chancel_redux.map";
+        const string InnerSanctum = "maps/main/ch03/28_inner_sanctum.map";
 
         static bool IsMap(string map, string expected) =>
             string.Equals(map.Replace('\\', '/'), expected, StringComparison.OrdinalIgnoreCase);
@@ -124,23 +126,85 @@ namespace RTXMnesia.Importer
             }
         }
 
-        public static void AlignCisternWalls(string map, Transform statics, Func<Material, Material> addMaterial,
+        public static void JoinChancelBridgeDeck(string map, Transform statics, Func<Mesh, Mesh> add, ImportLog log)
+        {
+            if (!IsMap(map, ChancelRedux)) return;
+
+            Join("pillar_hub_bridge_broken01_5", "pillar_hub_bridge_7", false);
+            Join("pillar_hub_bridge_broken01_6", "pillar_hub_bridge_9", true);
+
+            void Join(string brokenName, string levelName, bool reversed)
+            {
+                var broken = statics.Find(brokenName);
+                var level = statics.Find(levelName);
+                var filter = broken ? broken.Find("pCube2")?.GetComponent<MeshFilter>() : null;
+                if (!filter || !level || !filter.sharedMesh || !filter.sharedMesh.isReadable)
+                {
+                    log.Warn($"Map fix: cannot find the deck join between {brokenName} and {levelName}");
+                    return;
+                }
+
+                var source = filter.sharedMesh;
+                var mesh = UnityEngine.Object.Instantiate(source);
+                mesh.name = source.name + "_joined_deck";
+                var vertices = mesh.vertices;
+                var uv = mesh.uv;
+                var toBroken = broken.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                var levelToMesh = filter.transform.worldToLocalMatrix * level.localToWorldMatrix;
+                int joined = 0;
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    Vector3 local = toBroken.MultiplyPoint3x4(vertices[i]);
+                    // Only the intact cross-section meets the level span. Keep the tilt and
+                    // the fractured end of each model where they are.
+                    if (Mathf.Abs(local.z - 2f) < .001f)
+                    {
+                        var end = new Vector3(reversed ? -local.x : local.x, local.y, reversed ? 2f : -2f);
+                        vertices[i] = levelToMesh.MultiplyPoint3x4(end);
+                        joined++;
+                    }
+
+                    // Reflect the deck's atlas island to meet the same edge of the stone pattern.
+                    // Other islands (railings, supports and underside) retain their authored UVs.
+                    var texel = uv[i];
+                    if (texel.x < .5737f || texel.x > .6741f || texel.y < .0058f || texel.y > .2048f)
+                        continue;
+                    uv[i] = reversed ? new Vector2(1.247775f - texel.x, texel.y) :
+                        new Vector2(texel.x, .210637f - texel.y);
+                }
+                mesh.vertices = vertices;
+                mesh.uv = uv;
+                mesh.RecalculateTangents();
+                mesh.RecalculateBounds();
+                filter.sharedMesh = add(mesh);
+                if (filter.TryGetComponent<MeshCollider>(out var collider) && collider.sharedMesh == source)
+                    collider.sharedMesh = filter.sharedMesh;
+                log.Info($"Map fix: joined {joined} bridge vertices between {brokenName} and {levelName}");
+            }
+        }
+
+        public static void AlignCastleWallRuns(string map, Transform statics, Func<Material, Material> addMaterial,
             Func<Mesh, Mesh> addMesh, ImportLog log)
         {
-            if (!IsMap(map, Cistern)) return;
-            const string wall = "wall_default_extension_";
+            bool cistern = IsMap(map, Cistern);
+            if (!cistern && !IsMap(map, InnerSanctum)) return;
+            string atlas = cistern ? "castlebase_wall_extension" : "castlebase_wall";
+            string wall = cistern ? "wall_default_extension_" : "wall_default_";
             const string transition = "wall_castlebase_transition_";
-            var walls = statics.Cast<Transform>().Where(t => t.name.StartsWith(wall, StringComparison.Ordinal) ||
-                    t.name.StartsWith(transition, StringComparison.Ordinal))
+            var walls = statics.Cast<Transform>()
+                .Where(t => IsStraightWall(t.name))
                 .Select(t => (root: t, face: t.GetComponentsInChildren<MeshRenderer>().FirstOrDefault(r =>
-                        r.sharedMaterial && r.sharedMaterial.name == "castlebase_wall_extension"),
+                        r.sharedMaterial && r.sharedMaterial.name == atlas),
                     half: t.name.Contains("_short_", StringComparison.Ordinal) ? 1f : 2f,
                     broken: t.name.StartsWith(transition + "broken_", StringComparison.Ordinal)))
                 .Where(w => w.face)
                 .ToArray();
             if (walls.Length == 0) return;
-            var source = walls[0].face.sharedMaterial;
-            var material = addMaterial(WithoutPixelDisplacement(source));
+            var material = addMaterial(WithoutPixelDisplacement(walls[0].face.sharedMaterial));
+            if (!cistern)
+                foreach (var face in statics.GetComponentsInChildren<MeshRenderer>())
+                    if (face.sharedMaterial && face.sharedMaterial.name == atlas)
+                        face.sharedMaterial = material;
             var meshes = new Dictionary<(Mesh, float), Mesh>();
 
             int seams = 0;
@@ -189,7 +253,18 @@ namespace RTXMnesia.Importer
                     seams += last - first;
                 }
             }
-            log.Info($"Map fix: aligned {seams} wall extension joins in the Cistern");
+            log.Info($"Map fix: aligned {seams} wall joins in {map}");
+
+            bool IsStraightWall(string name)
+            {
+                if (cistern)
+                    return name.StartsWith(wall, StringComparison.Ordinal) ||
+                        name.StartsWith(transition, StringComparison.Ordinal);
+                if (!name.StartsWith(wall, StringComparison.Ordinal)) return false;
+                var suffix = name.AsSpan(wall.Length);
+                if (suffix.StartsWith("short_", StringComparison.Ordinal)) suffix = suffix.Slice("short_".Length);
+                return int.TryParse(suffix, out _);
+            }
         }
 
         public static void PreserveCisternColumnProfiles(string map, Transform statics, Func<Material, Material> addMaterial,

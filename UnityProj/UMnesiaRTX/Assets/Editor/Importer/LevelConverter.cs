@@ -195,7 +195,8 @@ namespace RTXMnesia.Importer
                 particles = Group("ParticleSystems"), sounds = Group("Sounds"), areas = Group("Areas"), fogAreas = Group("FogAreas");
 
             ForEach(contents.Child("StaticObjects"), "StaticObject", e => PlaceStatic(e, statics));
-            HplMapFixes.AlignCisternWalls(_mapRelative, statics, AddGenerated, AddGenerated, _log);
+            HplMapFixes.AlignCastleWallRuns(_mapRelative, statics, AddGenerated, AddGenerated, _log);
+            HplMapFixes.JoinChancelBridgeDeck(_mapRelative, statics, AddGenerated, _log);
             HplMapFixes.PreserveCisternColumnProfiles(_mapRelative, statics, AddGenerated, _log);
             HplMapFixes.JoinTranseptWallBases(_mapRelative, statics, AddGenerated, _log);
             ForEach(contents.Child("Primitives"), "Plane", e => BuildPlane(e, primitives));
