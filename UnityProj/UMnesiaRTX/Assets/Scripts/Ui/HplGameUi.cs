@@ -549,6 +549,7 @@ namespace RTXMnesia.Ui
 
         void OnDestroy()
         {
+            DebugPanel?.ReleasePlan();
             // Leaving the title screen ends its frame rate cap (its Resume keeps it while the screen lives).
             Hpl.HplGraphics.SetMenuFpsLimit(false);
             Menu?.Destroy();

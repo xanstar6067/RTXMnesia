@@ -10,9 +10,9 @@ namespace RTXMnesia.Dev
     /// <summary>Simple IMGUI tool, owned by the regular UI pause so input and physics cannot leak into gameplay.</summary>
     public sealed class HplDebugPanel
     {
-        public enum Page { Points, Inventory, State, Progress, Maps }
+        public enum Page { Points, Inventory, State, Progress, Maps, Plan }
 
-        static readonly string[] PageNames = { "Точки", "Инвентарь", "Состояние", "Прогресс", "Карты" };
+        static readonly string[] PageNames = { "Точки", "Инвентарь", "Состояние", "Прогресс", "Карты", "План уровня" };
         const int MaxRows = 150;
 
         // Kept over map loads of one run.
@@ -20,7 +20,8 @@ namespace RTXMnesia.Dev
         static int s_category;
         static string s_pointFilter = "", s_mapFilter = "";
         static bool s_closeAfterTeleport = true, s_pickUpWithEvents = true, s_allPoints;
-        static readonly (string Name, string Label)[] CisternValves =
+        static readonly bool[] PlanFilters = { true, true, true, true, true };
+        internal static readonly (string Name, string Label)[] CisternValves =
         {
             ("valve_iron_rusty_3", "Сливной вентиль 1"),
             ("valve_iron_rusty_2", "Сливной вентиль 2"),
@@ -57,7 +58,9 @@ namespace RTXMnesia.Dev
 
         bool InGame => !_ui.IsTitleScreen && _map.player != null;
 
-        void Refresh() { _points = null; _snapshots = null; _confirmDelete = null; }
+        HplDebugPlan _plan;
+        public void ReleasePlan() { _plan?.Destroy(); _plan = null; }
+        void Refresh() { ReleasePlan(); _points = null; _snapshots = null; _confirmDelete = null; }
 
         public void Draw()
         {
@@ -105,6 +108,16 @@ namespace RTXMnesia.Dev
                 case Page.Inventory: if (RequireGame()) DrawInventory(width - 52); break;
                 case Page.State: DrawState(); break;
                 case Page.Progress: if (RequireGame()) DrawProgress(); break;
+                case Page.Plan:
+                    if (!RequireGame()) break;
+                    _plan ??= new HplDebugPlan(_map, _points ??= _world.Points(), PlanFilters);
+                    var target = _plan.Draw(_map, width - 52, height - 250);
+                    if (target != null) _pending = () => Teleport(target);
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Колесо мыши - масштаб, перетаскивание - сдвиг. Белая метка - игрок.");
+                    s_closeAfterTeleport = GUILayout.Toggle(s_closeAfterTeleport, "Закрывать после перемещения");
+                    GUILayout.EndHorizontal();
+                    break;
                 default: DrawMaps(); break;
             }
             GUILayout.FlexibleSpace();
@@ -157,6 +170,7 @@ namespace RTXMnesia.Dev
 
         void AfterTeleport(string message)
         {
+            ReleasePlan();
             _message = message;
             _points = null;
             if (s_closeAfterTeleport) _ui.Resume();

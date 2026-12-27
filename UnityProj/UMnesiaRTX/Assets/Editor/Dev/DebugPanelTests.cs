@@ -178,6 +178,79 @@ namespace RTXMnesia.EditorDev
             }
         }
 
+        public static void CheckPlanBatch()
+        {
+            var mode = Physics.simulationMode;
+            float volume = AudioListener.volume;
+            var folder = HplSaveHandler.FolderOverride;
+            try
+            {
+                AudioListener.volume = 0;
+                HplSaveHandler.FolderOverride = Path.GetFullPath("Logs/LevelPlan/Saves");
+                Physics.simulationMode = SimulationMode.Script;
+                HplGame.Reset();
+                var entry = HplDebugProgression.AvailableStages().Single(s => s.MapName == "18_cistern");
+                HplDebugSession.Start(entry, false);
+                EditorSceneManager.OpenScene(entry.ScenePath);
+                var player = UnityEngine.Object.FindAnyObjectByType<AmnesiaPlayer>();
+                Invoke(player, "Awake"); Invoke(player, "Start");
+                player.readDevices = false;
+                var map = UnityEngine.Object.FindAnyObjectByType<HplMap>();
+                map.disableAutoSaves = true;
+                map.Build(); map.Begin();
+                for (int i = 0; i < 30; i++) map.Step(Time.fixedDeltaTime);
+                var world = new HplDebugWorld(map);
+                var points = world.Points();
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                var plan = new HplDebugPlan(map, points);
+                Debug.Log($"[Plan] {timer.ElapsedMilliseconds} ms, floors {string.Join(", ", plan.Levels)}, player {player.Body.FeetPosition}");
+                if (plan.Levels.Count < 2 || plan.Floor != plan.Nearest(player.Body.FeetPosition.y))
+                    throw new InvalidOperationException("Missing Cistern floors");
+                try
+                {
+                    for (int i = 0; i < plan.Levels.Count; i++)
+                    {
+                        plan.Floor = i;
+                        var image = plan.Image();
+                        int filled = image.GetPixels32().Count(pixel => pixel.a > 0);
+                        Debug.Log($"[Plan] {image.width}x{image.height} at {plan.Levels[i]} m, {filled} floor pixels");
+                        if (filled < 50 || filled == image.width * image.height) throw new InvalidOperationException("Empty or solid floor");
+                    }
+                }
+                finally { UnityEngine.Object.DestroyImmediate(plan.Image()); }
+                if (plan.Markers.Count(m => m.Point.Entity is Props.PropWheel && m.Floor == plan.Nearest(2.5f)) != 4)
+                    throw new InvalidOperationException("Missing valves on the walkway");
+                foreach (var m in plan.Markers)
+                {
+                    Debug.Log($"[Plan] {m.Point.Name} {m.Position} floor {plan.Levels[m.Floor]} kind {m.Kind}");
+                    plan.Floor = m.Floor;
+                    if (!plan.Visible(m)) throw new InvalidOperationException("Missing marker");
+                    plan.SetFilter(m.Kind, false);
+                    if (plan.Visible(m)) throw new InvalidOperationException("Filter ignored");
+                    plan.SetFilter(m.Kind, true);
+                    plan.Floor = (m.Floor + 1) % plan.Levels.Count;
+                    if (plan.Visible(m)) throw new InvalidOperationException("Marker on wrong floor");
+                }
+                var start = player.Body.FeetPosition;
+                foreach (var m in new[] { plan.Markers.First(m => m.Kind == 1), plan.Markers.First(m => m.Kind == 2),
+                                          plan.Markers.Single(m => m.Point.Name == "valve_iron_rusty_4") })
+                {
+                    if (!world.Teleport(m.Point, out string message)) throw new InvalidOperationException(message);
+                    Debug.Log($"[Plan] {message} {player.Body.FeetPosition}");
+                    if (Vector3.Distance(player.Body.FeetPosition, m.Position) > 5 || !world.Return() ||
+                        Vector3.Distance(start, player.Body.FeetPosition) > .1f) throw new InvalidOperationException("Teleport or return failed");
+                }
+                Debug.Log($"[Plan] PASS {plan.Markers.Count} markers");
+            }
+            finally
+            {
+                HplGame.Reset();
+                HplSaveHandler.FolderOverride = folder;
+                Physics.simulationMode = mode;
+                AudioListener.volume = volume;
+            }
+        }
+
         /// <summary>Points, items, snapshots and progress steps on the real 03_archives.</summary>
         static void CheckArchives(HplDebugProgression.Stage entry, Action<bool, string> check)
         {
